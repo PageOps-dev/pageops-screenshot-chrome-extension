@@ -8,6 +8,12 @@ const testBtn = $('testConnection');
 const maskedKey = $('maskedKey');
 const feedback = $('feedback');
 const registerLink = $('registerLink');
+const logCount = $('logCount');
+const logList = $('logList');
+const clearLog = $('clearLog');
+
+// Activity log 缓存（storage.local，最近 50 条）
+let logEntries = [];
 
 registerLink.href = PageOps.REGISTER_URL_OPTIONS;
 
@@ -28,6 +34,15 @@ async function init() {
     input.type = reveal ? 'text' : 'password';
     toggleReveal.textContent = reveal ? 'Hide' : 'Show';
   });
+  clearLog.addEventListener('click', clearLogEntries);
+  logList.addEventListener('click', onLogClick);
+
+  // 后台写入新日志时实时刷新
+  chrome.storage.onChanged.addListener((changes, area) => {
+    if (area === 'local' && changes.activityLog) renderLog();
+  });
+
+  await renderLog();
 }
 
 function mask(key) {
@@ -87,4 +102,59 @@ async function testConnection() {
     return;
   }
   setFeedback((res && res.message) || 'Connection test failed.', 'err');
+}
+
+// ---------- Activity log：状态码 / 耗时 / jobId / 错误码，可复制 cURL ----------
+
+async function renderLog() {
+  const { activityLog } = await chrome.storage.local.get('activityLog');
+  logEntries = Array.isArray(activityLog) ? activityLog : [];
+
+  if (!logEntries.length) {
+    logCount.textContent = 'No calls yet.';
+    logList.innerHTML = '<div class="log-empty">Cloud capture attempts appear here with status code, timing, job ID and error code.</div>';
+    return;
+  }
+
+  logCount.textContent = `${logEntries.length} recent call${logEntries.length === 1 ? '' : 's'} (max 50).`;
+  logList.innerHTML = logEntries
+    .map((entry, index) => {
+      const status = entry.status ? String(entry.status) : 'net';
+      const parts = [`${entry.method || 'GET'} ${entry.path || ''}`, `${entry.ms} ms`];
+      if (entry.jobId) parts.push(`job ${PageOps.shortId(entry.jobId)}`);
+      if (entry.code) parts.push(`code ${entry.code}`);
+      parts.push(new Date(entry.ts).toLocaleString());
+      return `
+        <div class="log-item">
+          <div class="log-head">
+            <span class="log-type">${PageOps.escapeHtml(entry.type || 'request')}</span>
+            <span class="chip ${entry.ok ? 'ok' : 'err'}">${PageOps.escapeHtml(status)}</span>
+            <button type="button" data-i="${index}">Copy cURL</button>
+          </div>
+          <div class="log-meta">${PageOps.escapeHtml(parts.join(' · '))}</div>
+        </div>`;
+    })
+    .join('');
+}
+
+async function onLogClick(event) {
+  const btn = event.target.closest('button[data-i]');
+  if (!btn) return;
+  const entry = logEntries[Number(btn.dataset.i)];
+  if (!entry) return;
+  const label = btn.textContent;
+  try {
+    await PageOps.copyText(PageOps.curlFor(entry));
+    btn.textContent = 'Copied';
+  } catch {
+    btn.textContent = 'Copy failed';
+  }
+  setTimeout(() => {
+    btn.textContent = label;
+  }, 1200);
+}
+
+async function clearLogEntries() {
+  await chrome.storage.local.remove('activityLog');
+  await renderLog();
 }

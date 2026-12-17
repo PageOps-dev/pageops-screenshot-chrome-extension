@@ -26,12 +26,25 @@ const els = {
   watermarkPos: $('optWatermarkPos'),
   watermarkOpacity: $('optWatermarkOpacity'),
   exportImage: $('exportImage'),
+  presetName: $('presetName'),
+  savePreset: $('savePreset'),
+  presetSelect: $('presetSelect'),
+  deletePreset: $('deletePreset'),
+  presetHint: $('presetHint'),
+  historyPanel: $('historyPanel'),
+  historyList: $('historyList'),
+  historyCount: $('historyCount'),
+  clearHistory: $('clearHistory'),
   output: $('output'),
   status: $('status'),
 };
 
 // 最近一次本地截图（模板导出/复制代码的数据源）
 let lastCapture = null;
+// 已保存的截屏预设（最多 5 组，storage.sync，不含 API key）
+let presets = [];
+// 历史列表缓存（IndexedDB 中最近 20 张）
+let historyItems = [];
 
 init();
 
@@ -47,9 +60,18 @@ async function init() {
   $('copyImgTag').addEventListener('click', (event) => copyAs('img', event.currentTarget));
   $('copyCss').addEventListener('click', (event) => copyAs('css', event.currentTarget));
 
+  els.savePreset.addEventListener('click', savePreset);
+  els.deletePreset.addEventListener('click', deletePreset);
+  els.presetSelect.addEventListener('change', applySelectedPreset);
+  els.clearHistory.addEventListener('click', clearHistory);
+
+  await loadPresets();
+
   // 打开图标即捕获当前可视区（非 http(s) 页面不自动触发，避免报错噪音）
   const tab = await currentTab();
-  if (isApiCapturable(tab)) captureVisibleArea();
+  if (isApiCapturable(tab)) await captureVisibleArea();
+
+  await renderHistory();
 }
 
 async function renderStatus() {
@@ -137,15 +159,21 @@ async function captureVisibleArea() {
     const tab = await currentTab();
     const dataUrl = await chrome.tabs.captureVisibleTab(tab.windowId, { format: 'png' });
     const size = await imageSize(dataUrl);
+    const metrics = await pageMetrics(tab && tab.id);
     lastCapture = {
       dataUrl,
       width: size.width,
       height: size.height,
+      viewport: metrics && metrics.width ? { width: metrics.width, height: metrics.height } : { width: size.width, height: size.height },
+      dpr: metrics && metrics.dpr ? Number(metrics.dpr) : 1,
       url: (tab && tab.url) || '',
       title: (tab && tab.title) || '',
+      ts: Date.now(),
     };
-    renderLocalResult(dataUrl, size.width, size.height);
+    renderLocalResult(lastCapture);
     els.exportPanel.classList.remove('hidden');
+    await addHistory(lastCapture);
+    await renderHistory();
   } catch (err) {
     showMessageCard({
       title: 'Capture failed',
@@ -153,6 +181,24 @@ async function captureVisibleArea() {
     });
   } finally {
     setBusy(false);
+  }
+}
+
+// 读取页面自身的 DPR 与 CSS 视口尺寸（仅注入到当前标签页，用于元数据与历史信息）
+async function pageMetrics(tabId) {
+  if (tabId == null) return null;
+  try {
+    const [res] = await chrome.scripting.executeScript({
+      target: { tabId },
+      func: () => ({
+        dpr: window.devicePixelRatio || 1,
+        width: window.innerWidth,
+        height: window.innerHeight,
+      }),
+    });
+    return (res && res.result) || null;
+  } catch {
+    return null;
   }
 }
 
@@ -165,12 +211,14 @@ function imageSize(dataUrl) {
   });
 }
 
-function renderLocalResult(dataUrl, width, height) {
+function renderLocalResult(capture) {
+  const { dataUrl, width, height, dpr } = capture;
+  const dprLabel = dpr && dpr !== 1 ? ` · ${Number(dpr.toFixed(2))}× DPR` : '';
   els.output.className = 'output';
   els.output.innerHTML = `
     <div class="card">
       <img class="thumb" src="${dataUrl}" alt="Visible area screenshot" />
-      <div class="meta">${width} × ${height} · ${PageOps.formatBytes(PageOps.dataUrlBytes(dataUrl))} · local capture</div>
+      <div class="meta">${width} × ${height}${dprLabel} · ${PageOps.formatBytes(PageOps.dataUrlBytes(dataUrl))} · local capture</div>
       <div class="btnrow">
         <button id="downloadLocal" class="primary">Download PNG</button>
         <button id="copyLocal" class="ghost">Copy to clipboard</button>
@@ -179,15 +227,9 @@ function renderLocalResult(dataUrl, width, height) {
 
   $('downloadLocal').addEventListener('click', async (event) => {
     const btn = event.currentTarget;
-    const watermark = buildWatermark();
     try {
-      if (!watermark.enabled) {
-        PageOps.saveDataUrl(dataUrl, PageOps.fileNameFor(lastCapture.url, 'screenshot'));
-        return;
-      }
-      const bitmap = await PageOpsRender.loadBitmap(dataUrl);
-      const blob = await PageOpsRender.renderOriginal(bitmap, watermark);
-      PageOps.saveBlob(blob, PageOps.fileNameFor(lastCapture.url, 'watermarked'));
+      await downloadCapture(capture, buildWatermark());
+      flash(btn, 'Saved');
     } catch {
       flash(btn, 'Failed');
     }
@@ -202,6 +244,34 @@ function renderLocalResult(dataUrl, width, height) {
       flash(btn, 'Copy failed');
     }
   });
+}
+
+// 下载本地截图：水印与 PNG tEXt 元数据都在本地完成
+async function downloadCapture(capture, watermark) {
+  const meta = captureMeta(capture);
+  let blob;
+  let suffix;
+
+  if (watermark && watermark.enabled) {
+    const bitmap = await PageOpsRender.loadBitmap(capture.dataUrl);
+    blob = await PageOpsRender.renderOriginal(bitmap, watermark);
+    suffix = 'watermarked';
+  } else {
+    blob = await (await fetch(capture.dataUrl)).blob();
+    suffix = 'screenshot';
+  }
+
+  const stamped = await PageOps.stampPng(blob, meta);
+  PageOps.saveBlob(stamped, PageOps.fileNameFor(capture.url, suffix));
+}
+
+function captureMeta(capture) {
+  return {
+    url: capture.url,
+    viewport: capture.viewport || { width: capture.width, height: capture.height },
+    dpr: capture.dpr || 1,
+    timestamp: capture.ts || Date.now(),
+  };
 }
 
 function flash(btn, text) {
@@ -268,7 +338,8 @@ async function exportImage() {
       suffix = templateId;
     }
 
-    PageOps.saveBlob(blob, PageOps.fileNameFor(lastCapture.url, suffix));
+    const stamped = await PageOps.stampPng(blob, captureMeta(lastCapture));
+    PageOps.saveBlob(stamped, PageOps.fileNameFor(lastCapture.url, suffix));
     btn.textContent = 'Saved';
   } catch (err) {
     showMessageCard({ title: 'Export failed', message: (err && err.message) || 'Could not render the image.' });
@@ -295,6 +366,272 @@ async function copyAs(kind, btn) {
   } catch {
     flash(btn, 'Copy failed');
   }
+}
+
+// ---------- P1：Capture presets（≤5 组，storage.sync，不含 API key） ----------
+
+async function loadPresets() {
+  presets = await PageOps.loadPresets();
+  renderPresetSelect();
+}
+
+function renderPresetSelect() {
+  const options = ['<option value="">No preset saved</option>'];
+  presets.forEach((preset, index) => {
+    options.push(`<option value="${index}">${PageOps.escapeHtml(preset.name)}</option>`);
+  });
+  els.presetSelect.innerHTML = options.join('');
+  els.savePreset.disabled = presets.length >= PageOps.PRESET_LIMIT;
+  presetHint(
+    presets.length >= PageOps.PRESET_LIMIT
+      ? 'Preset limit reached (5) — delete one to add another.'
+      : `${presets.length}/${PageOps.PRESET_LIMIT} presets · saved to Chrome sync, never includes your API key.`
+  );
+}
+
+function presetHint(text) {
+  els.presetHint.textContent = text;
+}
+
+function applySelectedPreset() {
+  const index = Number(els.presetSelect.value);
+  const preset = presets[index];
+  if (!preset) return;
+  const options = preset.options || {};
+
+  els.waitUntil.value = options.waitUntil || 'domcontentloaded';
+  els.delayMs.value = options.delayMs != null ? String(options.delayMs) : '';
+  els.width.value = options.viewport ? String(options.viewport.width) : '';
+  els.height.value = options.viewport ? String(options.viewport.height) : '';
+  els.device.value = options.device || '';
+  els.colorScheme.value = options.colorScheme || '';
+  els.autoScroll.checked = options.autoScroll !== false;
+  els.fullPage.checked = options.fullPage !== false;
+  presetHint(`Loaded “${preset.name}”.`);
+}
+
+async function savePreset() {
+  if (presets.length >= PageOps.PRESET_LIMIT) {
+    presetHint('Preset limit reached (5) — delete one to add another.');
+    return;
+  }
+  const name = (els.presetName.value.trim() || `Preset ${presets.length + 1}`).slice(0, 24);
+  const existing = presets.findIndex((item) => item.name.toLowerCase() === name.toLowerCase());
+  const entry = { name, options: collectOptions(els.fullPage.checked) };
+
+  if (existing >= 0) presets[existing] = entry;
+  else presets.push(entry);
+  const index = existing >= 0 ? existing : presets.length - 1;
+
+  await PageOps.savePresets(presets);
+  await loadPresets();
+  els.presetSelect.value = String(index);
+  els.presetName.value = '';
+  presetHint(`Saved “${name}”.`);
+}
+
+async function deletePreset() {
+  const index = Number(els.presetSelect.value);
+  if (!Number.isInteger(index) || !presets[index]) {
+    presetHint('Select a preset to delete.');
+    return;
+  }
+  const [removed] = presets.splice(index, 1);
+  await PageOps.savePresets(presets);
+  await loadPresets();
+  presetHint(`Deleted “${removed.name}”.`);
+}
+
+// ---------- P1：本地历史（IndexedDB，最近 20 张） ----------
+
+const HISTORY_DB = 'pageops-screenshot';
+const HISTORY_STORE = 'captures';
+const HISTORY_LIMIT = 20;
+
+function openHistoryDb() {
+  return new Promise((resolve, reject) => {
+    const request = indexedDB.open(HISTORY_DB, 1);
+    request.onupgradeneeded = () => {
+      const db = request.result;
+      if (!db.objectStoreNames.contains(HISTORY_STORE)) {
+        const store = db.createObjectStore(HISTORY_STORE, { keyPath: 'id', autoIncrement: true });
+        store.createIndex('ts', 'ts');
+      }
+    };
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+}
+
+async function addHistory(capture) {
+  try {
+    const db = await openHistoryDb();
+    await new Promise((resolve, reject) => {
+      const tx = db.transaction(HISTORY_STORE, 'readwrite');
+      tx.objectStore(HISTORY_STORE).add({
+        dataUrl: capture.dataUrl,
+        width: capture.width,
+        height: capture.height,
+        viewport: capture.viewport,
+        dpr: capture.dpr,
+        url: capture.url,
+        title: capture.title,
+        ts: capture.ts,
+      });
+      tx.oncomplete = resolve;
+      tx.onerror = () => reject(tx.error);
+    });
+    await trimHistory(db);
+    db.close();
+  } catch {
+    // 存储空间不足或 IndexedDB 被禁用时静默失败，不影响截图本身
+  }
+}
+
+// 只保留最近 20 张：按 ts 索引删除最旧的记录
+async function trimHistory(db) {
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(HISTORY_STORE, 'readwrite');
+    const store = tx.objectStore(HISTORY_STORE);
+    const request = store.index('ts').openKeyCursor(null, 'next');
+    const keys = [];
+
+    request.onsuccess = () => {
+      const cursor = request.result;
+      if (cursor) {
+        keys.push(cursor.primaryKey);
+        cursor.continue();
+        return;
+      }
+      const extra = keys.length - HISTORY_LIMIT;
+      for (let i = 0; i < extra; i++) store.delete(keys[i]);
+      resolve();
+    };
+    request.onerror = () => reject(request.error);
+  });
+}
+
+async function listHistory() {
+  const db = await openHistoryDb();
+  const items = await new Promise((resolve, reject) => {
+    const tx = db.transaction(HISTORY_STORE, 'readonly');
+    const request = tx.objectStore(HISTORY_STORE).index('ts').openCursor(null, 'prev');
+    const out = [];
+    request.onsuccess = () => {
+      const cursor = request.result;
+      if (cursor && out.length < HISTORY_LIMIT) {
+        out.push(cursor.value);
+        cursor.continue();
+        return;
+      }
+      resolve(out);
+    };
+    request.onerror = () => reject(request.error);
+  });
+  db.close();
+  return items;
+}
+
+async function deleteHistory(id) {
+  const db = await openHistoryDb();
+  await new Promise((resolve, reject) => {
+    const tx = db.transaction(HISTORY_STORE, 'readwrite');
+    tx.objectStore(HISTORY_STORE).delete(id);
+    tx.oncomplete = resolve;
+    tx.onerror = () => reject(tx.error);
+  });
+  db.close();
+}
+
+async function clearHistory() {
+  try {
+    const db = await openHistoryDb();
+    await new Promise((resolve, reject) => {
+      const tx = db.transaction(HISTORY_STORE, 'readwrite');
+      tx.objectStore(HISTORY_STORE).clear();
+      tx.oncomplete = resolve;
+      tx.onerror = () => reject(tx.error);
+    });
+    db.close();
+  } catch {
+    // 清理失败时保持现状
+  }
+  await renderHistory();
+}
+
+async function renderHistory() {
+  let items = [];
+  try {
+    items = await listHistory();
+  } catch {
+    els.historyPanel.classList.add('hidden');
+    return;
+  }
+  historyItems = items;
+
+  if (!items.length) {
+    els.historyPanel.classList.add('hidden');
+    return;
+  }
+  els.historyPanel.classList.remove('hidden');
+  els.historyCount.textContent = `${items.length}/${HISTORY_LIMIT}`;
+  els.historyList.innerHTML = items
+    .map((item) => `
+      <div class="hist-row">
+        <img class="hist-thumb" src="${item.dataUrl}" alt="" />
+        <div class="hist-body">
+          <div class="hist-title" title="${PageOps.escapeHtml(item.title || item.url)}">${PageOps.escapeHtml(PageOps.hostOf(item.url) || 'Page capture')}</div>
+          <div class="hist-meta">${item.width}×${item.height} · ${PageOps.formatBytes(PageOps.dataUrlBytes(item.dataUrl))} · ${relativeTime(item.ts)}</div>
+          <div class="hist-actions">
+            <button class="mini" data-act="load" data-id="${item.id}" type="button">Load</button>
+            <button class="mini" data-act="download" data-id="${item.id}" type="button">PNG</button>
+            <button class="mini" data-act="delete" data-id="${item.id}" type="button">Delete</button>
+          </div>
+        </div>
+      </div>`)
+    .join('');
+
+  els.historyList.querySelectorAll('button[data-act]').forEach((btn) => {
+    btn.addEventListener('click', () => onHistoryAction(btn.dataset.act, Number(btn.dataset.id), btn));
+  });
+}
+
+async function onHistoryAction(act, id, btn) {
+  const item = historyItems.find((entry) => entry.id === id);
+  if (!item) return;
+
+  if (act === 'load') {
+    lastCapture = item;
+    renderLocalResult(item);
+    els.exportPanel.classList.remove('hidden');
+    els.output.scrollIntoView({ block: 'nearest' });
+    return;
+  }
+  if (act === 'download') {
+    try {
+      await downloadCapture(item, buildWatermark());
+      flash(btn, 'Saved');
+    } catch {
+      flash(btn, 'Failed');
+    }
+    return;
+  }
+  if (act === 'delete') {
+    try {
+      await deleteHistory(id);
+    } catch {
+      // 删除失败时保持列表不变
+    }
+    await renderHistory();
+  }
+}
+
+function relativeTime(ts) {
+  const diff = Math.max(0, Date.now() - (ts || 0));
+  if (diff < 60000) return 'just now';
+  if (diff < 3600000) return `${Math.floor(diff / 60000)} min ago`;
+  if (diff < 86400000) return `${Math.floor(diff / 3600000)} h ago`;
+  return new Date(ts).toLocaleDateString();
 }
 
 // ---------- 高级：云端 API 截图 ----------

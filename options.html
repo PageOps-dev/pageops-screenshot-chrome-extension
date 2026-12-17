@@ -91,6 +91,19 @@
     .notes ul { margin: 8px 0 0; padding-left: 18px; }
     .notes li { margin-bottom: 4px; }
     code { font-family: ui-monospace, Consolas, monospace; color: #cbd5e1; }
+    .log { display: flex; flex-direction: column; gap: 6px; margin-top: 12px; max-height: 340px; overflow-y: auto; }
+    .log-empty { color: var(--muted); font-size: 12.5px; }
+    .log-item { border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; background: #020617; }
+    .log-head { display: flex; align-items: center; gap: 8px; font-size: 12.5px; flex-wrap: wrap; }
+    .log-type { font-weight: 600; }
+    .log-head button { margin-left: auto; padding: 3px 9px; font-size: 11.5px; border-radius: 6px; }
+    .chip {
+      font-size: 11px; font-weight: 700; padding: 1px 7px; border-radius: 999px;
+      border: 1px solid var(--border); color: var(--muted);
+    }
+    .chip.ok { color: var(--ok); border-color: rgba(52,211,153,.35); background: rgba(52,211,153,.1); }
+    .chip.err { color: var(--err); border-color: rgba(251,113,133,.35); background: rgba(251,113,133,.1); }
+    .log-meta { color: var(--muted); font-size: 11.5px; margin-top: 4px; word-break: break-all; }
   </style>
 </head>
 <body>
@@ -118,6 +131,16 @@
       <div id="feedback" class="feedback"></div>
     </section>
 
+    <section class="card">
+      <h2>Activity log</h2>
+      <p class="notes">The last 50 calls this extension made to the PageOps API — status code, timing, job ID and error code. Stored locally; your API key is never logged.</p>
+      <div class="meta-row">
+        <span id="logCount" class="notes">No calls yet.</span>
+        <button id="clearLog" type="button">Clear log</button>
+      </div>
+      <div id="logList" class="log"></div>
+    </section>
+
     <section class="cta">
       <h2>No API key yet?</h2>
       <p>The free tier includes 500 screenshots per month — no credit card required.</p>
@@ -129,7 +152,8 @@
       <ul>
         <li>Visible-area screenshots are captured in your browser and never uploaded.</li>
         <li>Only when you trigger a full-page or element capture does the page URL and your options get sent to <code>api.page-ops.com</code>, together with your API key.</li>
-        <li>No telemetry, no analytics, no third-party scripts.</li>
+        <li>Capture history (last 20) lives in IndexedDB and the activity log in <code>chrome.storage.local</code> — both stay in your browser profile.</li>
+        <li>No telemetry, no analytics, no third-party scripts. Full policy: <a href="https://github.com/PageOps-dev/pageops-screenshot-chrome-extension/blob/main/docs/privacy.html" target="_blank" rel="noreferrer">privacy policy</a>.</li>
       </ul>
     </section>
   </div>

@@ -6,6 +6,8 @@ own API key.
 
 - Pure vanilla JS, no build step, no third-party libraries, no telemetry.
 - All user-facing copy is English, dark UI (`#020617` background, slate text), popup width 360px.
+- Privacy policy: [docs/privacy.html](docs/privacy.html) (repo copy in [PRIVACY.md](PRIVACY.md)).
+- Licence: MIT ([LICENSE](LICENSE)).
 
 ## Install
 
@@ -22,13 +24,17 @@ and paste your API key — get one at
 
 ```
 manifest.json      MV3 manifest
-background.js      Service worker: API calls, error mapping, element-picker injection
-api.js             Shared constants/helpers (URLs, error mapping, clipboard, downloads, file naming)
+background.js      Service worker: API calls, activity log, element-picker injection
+api.js             Shared constants/helpers (URLs, error mapping, presets, PNG tEXt, cURL, downloads)
 render.js          Canvas compositing: poster templates + watermark (vanilla, no deps)
-popup.html/js      Three entry points + capture options + export/watermark + status bar
-options.html/js    API key storage (masked), Test connection, register CTA
+popup.html/js      Three entry points, capture options + presets, export/watermark, history, status bar
+options.html/js    API key storage (masked), Test connection, activity log, register CTA
 result.html/js     Job polling (60s timeout), result URL, copy/download/open
 icons/             icon16|32|48|128 (pageops.png) and icon-dark16|32|48|128 (pageops.dark.png)
+docs/              Landing page and privacy policy for the Chrome Web Store listing
+PRIVACY.md         Privacy policy (markdown copy of docs/privacy.html)
+LICENSE            MIT
+.github/workflows/ release.yml — zip + GitHub Release on v* tags
 ```
 
 ## Feature → local vs API
@@ -40,6 +46,10 @@ icons/             icon16|32|48|128 (pageops.png) and icon-dark16|32|48|128 (pag
 | **Watermark** | **Local** (Canvas) | Text watermark, 5 positions, adjustable opacity; applied to the plain PNG and to poster exports. |
 | **Copy as code** | **Local** | Copies the screenshot as a data URL, an `<img>` tag, or a CSS `background-image`. |
 | **Download naming** | **Local** | `domain-path-template-timestamp.png`. |
+| **Capture presets** | **Local** (`chrome.storage.sync`) | Up to 5 named sets of capture options (waitUntil, delayMs, viewport, device, colorScheme, autoScroll, fullPage). Loading a preset fills the options form. Presets never store the API key. |
+| **Recent captures** | **Local** (IndexedDB) | Last 20 visible-area captures: thumbnail, resolution, size, relative time. **Load** puts one back into the export panel (re-export with any template/watermark), **PNG** re-downloads it, **Delete** / **Clear all** remove entries. |
+| **Activity log** | **Local** (`chrome.storage.local`) | Last 50 `createJob` / `getJob` / `testConnection` calls: HTTP status, duration in ms, job ID, error code. **Copy cURL** builds a runnable command with `$PAGEOPS_API_KEY` instead of your key. |
+| **PNG metadata** | **Local** | Local downloads carry `tEXt` chunks `PageOps.URL`, `PageOps.Viewport`, `PageOps.DPR`, `PageOps.Captured` (ISO timestamp). Written by the extension with its own CRC32 implementation — no dependency, no network. |
 | **Full page** | **Cloud API** `POST /api/v1/screenshots` (`fullPage: true`) | Async job, popup opens a result tab that polls `GET /api/v1/screenshots/{jobId}`. Can take a while on long pages. |
 | **Element** | **Cloud API** (`selector` + `fullPage: false`) | Injects a picker overlay into the page; on click it resolves a CSS selector and starts the job. Result opens in a tab. |
 | **Options form** (waitUntil, delayMs, viewport, device, colorScheme, autoScroll, fullPage) | **Cloud API** request body | Field names follow the public API docs. |
@@ -51,6 +61,19 @@ icons/             icon16|32|48|128 (pageops.png) and icon-dark16|32|48|128 (pag
 - Resolution shown as `1440 × 900`, size shown from the PNG data URL byte length.
 - `chrome://` pages, the Chrome Web Store and PDF viewer cannot be captured by Chrome itself; the
   popup surfaces that as an error message.
+
+### Local data (nothing is uploaded)
+
+| Store | Key | Contents | Limit |
+|---|---|---|---|
+| `chrome.storage.sync` | `apiKey` | PageOps API key | — |
+| `chrome.storage.sync` | `presets` | `{ name, options }[]` — capture parameters only | 5 |
+| `chrome.storage.local` | `activityLog` | `{ type, method, path, status, ok, code, ms, jobId, ts }[]` | 50 |
+| IndexedDB `pageops-screenshot` → `captures` | `dataUrl, width, height, viewport, dpr, url, title, ts` | 20 newest |
+
+- IndexedDB is trimmed to the newest 20 entries after every capture.
+- The API key is never copied into presets, the activity log or PNG metadata.
+- Nothing in this table leaves the browser; only cloud captures contact `api.page-ops.com`.
 
 ### Cloud capture flow
 
@@ -125,6 +148,15 @@ are omitted so the server defaults apply.
 - Visible-area screenshots are produced in the browser and never uploaded.
 - Cloud captures send the page URL (and the options you set) to `api.page-ops.com` with your key.
 - No analytics, no telemetry, no remote code, no third-party scripts.
+- Local storage: last 20 captures in IndexedDB, last 50 API calls and up to 5 presets in Chrome storage.
+- Full policy: [docs/privacy.html](docs/privacy.html) · [PRIVACY.md](PRIVACY.md).
+
+## Release
+
+`git tag v1.1.0 && git push origin v1.1.0` runs `.github/workflows/release.yml`: it executes
+`node --check` on every script, zips the extension (excluding `.github/`, `docs/`, the source icon
+PNGs, markdown and `Requirement.txt`) and attaches the zip to the GitHub Release. Manual runs upload
+the same zip as a workflow artifact.
 
 ## Attribution
 
@@ -134,7 +166,12 @@ Poster template layout and watermark behaviour are derived from the MIT-licensed
 
 ## Chrome Web Store checklist
 
-- [ ] **Package**: zip this folder (no `node_modules`, no build step).
+- [ ] **Package**: hit **Actions → Release → Run workflow** (or push a `v*` tag) and upload the zip
+      from the GitHub Release — it already excludes `.github/`, `docs/`, source icon PNGs and markdown.
+- [ ] **Privacy policy URL**: publish `docs/privacy.html` (GitHub Pages from the `/docs` folder works)
+      and use that URL. The page states that local captures never leave the browser and cloud captures
+      go to `api.page-ops.com`.
+- [ ] **Homepage / support URL**: `docs/index.html` (landing page) or `https://app.page-ops.com`.
 - [ ] **Icons**: `icons/icon16|32|48|128.png` are generated from `icons/pageops.png` (trimmed to the mark,
       optically padded, 92–94% fill) and are used by the manifest, toolbar and store listing.
       `icons/icon-dark16|32|48|128.png` come from `icons/pageops.dark.png` (brighter variant) and are
@@ -143,14 +180,11 @@ Poster template layout and watermark behaviour are derived from the MIT-licensed
       Suggested shots: popup with the three entries, popped-out options form, result page with a
       full-page capture, settings page with the masked key.
 - [ ] **Small promo tile** 440×280 and **marquee** 1400×560 (optional).
-- [ ] **Privacy policy URL**: `<PRIVACY_POLICY_URL>` (placeholder — must state that local captures
-      never leave the browser and cloud captures go to `api.page-ops.com`).
 - [ ] **Data usage disclosure**: “Screenshots (visible area) are processed locally; page URLs are sent
       to PageOps only when the user runs a cloud capture.” No data sold, no ads.
 - [ ] **Single purpose**: “Capture screenshots of web pages.”
 - [ ] **Permission justification**: `activeTab`, `scripting`, `storage`, `clipboardWrite`,
       `https://api.page-ops.com/*` — see the table above.
-- [ ] **Support / homepage URL**: `https://app.page-ops.com`.
 - [ ] **Test instructions for reviewers**: free capture needs no key; cloud capture requires a key,
       so describe the 401/402/429 paths and the async job flow.
 

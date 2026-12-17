@@ -162,4 +162,139 @@ const PageOps = {
     if (meta.message) q.set('message', meta.message);
     return chrome.tabs.create({ url: chrome.runtime.getURL(`result.html?${q.toString()}`) });
   },
+
+  // ---------- P1：Capture presets（最多 5 组，存 storage.sync，绝不含 API key） ----------
+  PRESET_LIMIT: 5,
+
+  async loadPresets() {
+    const { presets } = await chrome.storage.sync.get('presets');
+    const list = Array.isArray(presets) ? presets : [];
+    // 只保留截屏参数字段，避免历史版本写入的杂物（含 apiKey）被带出来
+    return list
+      .filter((item) => item && typeof item.name === 'string' && item.options && typeof item.options === 'object')
+      .map((item) => ({ name: item.name.slice(0, 24), options: pickCaptureOptions(item.options) }))
+      .slice(0, PageOps.PRESET_LIMIT);
+  },
+
+  async savePresets(presets) {
+    const safe = (Array.isArray(presets) ? presets : [])
+      .slice(0, PageOps.PRESET_LIMIT)
+      .map((item) => ({ name: String(item.name || '').slice(0, 24), options: pickCaptureOptions(item.options) }));
+    await chrome.storage.sync.set({ presets: safe });
+  },
+
+  // ---------- P1：Activity log 的 cURL 复制（key 用环境变量占位，不落盘） ----------
+  curlFor(entry = {}) {
+    const method = entry.method && entry.method !== 'GET' ? `-X ${entry.method} ` : '';
+    const lines = [
+      `curl ${method}"${PageOps.API_BASE}${entry.path || ''}"`,
+      '  -H "Authorization: Bearer $PAGEOPS_API_KEY"',
+    ];
+    if (entry.requestBody) {
+      lines.push('  -H "Content-Type: application/json"');
+      lines.push(`  -d '${JSON.stringify(entry.requestBody).replace(/'/g, "'\\''")}'`);
+    }
+    return lines.join(' \\\n');
+  },
+
+  // ---------- P1：PNG tEXt 元数据（URL / viewport / DPR / 时间戳） ----------
+  // 在 IEND 之前插入 tEXt 块；纯本地操作，不产生任何网络请求。
+  async stampPng(blob, meta = {}) {
+    if (!blob || blob.type !== 'image/png') return blob;
+    const bytes = new Uint8Array(await blob.arrayBuffer());
+    const SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+    if (bytes.length < 8 || SIGNATURE.some((value, i) => bytes[i] !== value)) return blob;
+
+    const extras = [];
+    if (meta.url) extras.push(pngTextChunk('PageOps.URL', encodeURI(meta.url)));
+    if (meta.viewport && meta.viewport.width && meta.viewport.height) {
+      extras.push(pngTextChunk('PageOps.Viewport', `${meta.viewport.width}x${meta.viewport.height}`));
+    }
+    if (meta.dpr) extras.push(pngTextChunk('PageOps.DPR', String(meta.dpr)));
+    if (meta.timestamp) extras.push(pngTextChunk('PageOps.Captured', new Date(meta.timestamp).toISOString()));
+    if (!extras.length) return blob;
+
+    const parts = [bytes.subarray(0, 8)];
+    let offset = 8;
+    let inserted = false;
+    while (offset + 8 <= bytes.length) {
+      const length = readUint32(bytes, offset);
+      const type = String.fromCharCode(bytes[offset + 4], bytes[offset + 5], bytes[offset + 6], bytes[offset + 7]);
+      const end = offset + 8 + length + 4;
+      if (end > bytes.length) return blob;
+      if (type === 'IEND' && !inserted) {
+        parts.push(...extras);
+        inserted = true;
+      }
+      parts.push(bytes.subarray(offset, end));
+      offset = end;
+    }
+    if (!inserted) return blob;
+    return new Blob(parts, { type: 'image/png' });
+  },
 };
+
+// 预设里允许出现的字段（仅截屏参数，绝不含 apiKey）
+const PRESET_OPTION_FIELDS = ['fullPage', 'waitUntil', 'delayMs', 'viewport', 'device', 'colorScheme', 'autoScroll'];
+
+function pickCaptureOptions(options) {
+  const source = options && typeof options === 'object' ? options : {};
+  const out = {};
+  PRESET_OPTION_FIELDS.forEach((key) => {
+    if (source[key] !== undefined) out[key] = source[key];
+  });
+  if (out.viewport && typeof out.viewport === 'object') {
+    const width = Number(out.viewport.width);
+    const height = Number(out.viewport.height);
+    out.viewport = width > 0 && height > 0 ? { width: Math.round(width), height: Math.round(height) } : undefined;
+    if (!out.viewport) delete out.viewport;
+  }
+  return out;
+}
+
+// ---------- PNG 块工具（CRC32 自编，无第三方依赖） ----------
+function readUint32(bytes, offset) {
+  return ((bytes[offset] << 24) | (bytes[offset + 1] << 16) | (bytes[offset + 2] << 8) | bytes[offset + 3]) >>> 0;
+}
+
+function writeUint32(bytes, offset, value) {
+  bytes[offset] = (value >>> 24) & 0xff;
+  bytes[offset + 1] = (value >>> 16) & 0xff;
+  bytes[offset + 2] = (value >>> 8) & 0xff;
+  bytes[offset + 3] = value & 0xff;
+}
+
+let crcTable = null;
+
+function crc32(bytes) {
+  if (!crcTable) {
+    crcTable = new Uint32Array(256);
+    for (let i = 0; i < 256; i++) {
+      let value = i;
+      for (let bit = 0; bit < 8; bit++) value = value & 1 ? (value >>> 1) ^ 0xedb88320 : value >>> 1;
+      crcTable[i] = value >>> 0;
+    }
+  }
+  let crc = 0xffffffff;
+  for (let i = 0; i < bytes.length; i++) crc = crcTable[(crc ^ bytes[i]) & 0xff] ^ (crc >>> 8);
+  return (crc ^ 0xffffffff) >>> 0;
+}
+
+// tEXt 块使用 Latin-1 编码，非可打印字符统一替换为 "?"（分隔符 NUL 必须保留）
+function pngTextChunk(keyword, text) {
+  const clean = (value) => String(value).replace(/[^\x20-\xff]/g, '?');
+  const raw = `${clean(keyword)}\u0000${clean(text)}`;
+  const data = new Uint8Array(raw.length);
+  for (let i = 0; i < raw.length; i++) data[i] = raw.charCodeAt(i);
+
+  const type = [0x74, 0x45, 0x58, 0x74]; // "tEXt"
+  const body = new Uint8Array(4 + type.length + data.length);
+  writeUint32(body, 0, data.length);
+  body.set(type, 4);
+  body.set(data, 8);
+
+  const chunk = new Uint8Array(body.length + 4);
+  chunk.set(body, 0);
+  writeUint32(chunk, body.length, crc32(body.subarray(4)));
+  return chunk;
+}

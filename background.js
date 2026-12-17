@@ -40,8 +40,10 @@ async function readJson(res) {
   }
 }
 
-// 统一 API 调用：附带 Bearer key、网络错误与状态码映射
-async function callApi(path, init = {}) {
+// 统一 API 调用：附带 Bearer key、网络错误与状态码映射、Activity log 记录
+async function callApi(path, init = {}, meta = {}) {
+  const startedAt = Date.now();
+  const method = init.method || 'GET';
   const key = await readApiKey();
   if (!key) return { ok: false, code: 'no_key', message: 'No API key configured.' };
 
@@ -55,18 +57,60 @@ async function callApi(path, init = {}) {
       },
     });
   } catch {
+    await logActivity({
+      type: meta.type || 'request',
+      method,
+      path,
+      status: 0,
+      ok: false,
+      code: 'network',
+      ms: Date.now() - startedAt,
+      jobId: meta.jobId || '',
+      requestBody: meta.requestBody || null,
+    });
     return { ok: false, code: 'network', message: 'Network error — could not reach api.page-ops.com.' };
   }
 
   const body = await readJson(res);
-  if (!res.ok) return PageOps.errorFor(res.status, body);
-  return { ok: true, body };
+  const ms = Date.now() - startedAt;
+  const result = res.ok ? { ok: true, body } : PageOps.errorFor(res.status, body);
+
+  await logActivity({
+    type: meta.type || 'request',
+    method,
+    path,
+    status: res.status,
+    ok: res.ok,
+    code: res.ok ? '' : result.code,
+    ms,
+    jobId: (body && body.jobId) || meta.jobId || '',
+    requestBody: meta.requestBody || null,
+  });
+
+  if (!res.ok) return result;
+  return { ok: true, body, status: res.status, ms };
 }
 
-async function createJob(params) {
+// Activity log：最近 50 次 API 调用，存 storage.local，不含 API key
+async function logActivity(entry) {
+  try {
+    const { activityLog } = await chrome.storage.local.get('activityLog');
+    const list = Array.isArray(activityLog) ? activityLog : [];
+    list.unshift({ ...entry, ts: Date.now() });
+    await chrome.storage.local.set({ activityLog: list.slice(0, 50) });
+  } catch {
+    // 日志写入失败不影响主流程
+  }
+}
+
+async function createJob(params, type = 'createJob') {
   if (!params || !params.url) return { ok: false, code: 'bad_request', message: 'No page URL available for capture.' };
 
-  const res = await callApi('/screenshots', { method: 'POST', body: JSON.stringify(params) });
+  const res = await callApi(
+    '/screenshots',
+    { method: 'POST', body: JSON.stringify(params) },
+    { type, requestBody: params }
+  );
   if (!res.ok) return res;
 
   const job = res.body || {};
@@ -83,7 +127,7 @@ async function createJob(params) {
 async function getJob(jobId) {
   if (!jobId) return { ok: false, code: 'bad_request', message: 'Missing job id.' };
 
-  const res = await callApi(`/screenshots/${encodeURIComponent(jobId)}`);
+  const res = await callApi(`/screenshots/${encodeURIComponent(jobId)}`, {}, { type: 'getJob', jobId });
   if (!res.ok) return res;
 
   const job = res.body || {};
@@ -100,7 +144,7 @@ async function getJob(jobId) {
 
 // GET /webhook-endpoints 仅用于验证 key：200 有效、401 无效
 async function testConnection() {
-  const res = await callApi('/webhook-endpoints');
+  const res = await callApi('/webhook-endpoints', {}, { type: 'testConnection' });
   if (!res.ok) return res;
   return { ok: true, message: 'Connected — API key accepted.' };
 }
