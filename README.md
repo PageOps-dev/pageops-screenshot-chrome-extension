@@ -23,8 +23,9 @@ and paste your API key — get one at
 ```
 manifest.json      MV3 manifest
 background.js      Service worker: API calls, error mapping, element-picker injection
-api.js             Shared constants/helpers (URLs, error mapping, clipboard, downloads)
-popup.html/js      Three entry points + capture options form + status bar
+api.js             Shared constants/helpers (URLs, error mapping, clipboard, downloads, file naming)
+render.js          Canvas compositing: poster templates + watermark (vanilla, no deps)
+popup.html/js      Three entry points + capture options + export/watermark + status bar
 options.html/js    API key storage (masked), Test connection, register CTA
 result.html/js     Job polling (60s timeout), result URL, copy/download/open
 icons/             icon16|32|48|128 (pageops.png) and icon-dark16|32|48|128 (pageops.dark.png)
@@ -35,6 +36,10 @@ icons/             icon16|32|48|128 (pageops.png) and icon-dark16|32|48|128 (pag
 | Feature | Where it runs | Notes |
 |---|---|---|
 | **Capture Visible Area** | **Local** (`chrome.tabs.captureVisibleTab`) | Opening the toolbar icon captures right away (http(s) pages only); the **Visible** button re-captures. PNG preview + resolution + file size; Download PNG / Copy to clipboard. Nothing is uploaded, no quota consumed. |
+| **Export as poster** | **Local** (Canvas) | Instagram 1080×1350, Story 1080×1920, Facebook ad 1200×628, X card 1200×675, Trust badge 800×800. Optional title/subtitle, accent colour, background style. Long text is truncated, never overflows. |
+| **Watermark** | **Local** (Canvas) | Text watermark, 5 positions, adjustable opacity; applied to the plain PNG and to poster exports. |
+| **Copy as code** | **Local** | Copies the screenshot as a data URL, an `<img>` tag, or a CSS `background-image`. |
+| **Download naming** | **Local** | `domain-path-template-timestamp.png`. |
 | **Full page** | **Cloud API** `POST /api/v1/screenshots` (`fullPage: true`) | Async job, popup opens a result tab that polls `GET /api/v1/screenshots/{jobId}`. Can take a while on long pages. |
 | **Element** | **Cloud API** (`selector` + `fullPage: false`) | Injects a picker overlay into the page; on click it resolves a CSS selector and starts the job. Result opens in a tab. |
 | **Options form** (waitUntil, delayMs, viewport, device, colorScheme, autoScroll, fullPage) | **Cloud API** request body | Field names follow the public API docs. |
@@ -120,6 +125,12 @@ are omitted so the server defaults apply.
 - Visible-area screenshots are produced in the browser and never uploaded.
 - Cloud captures send the page URL (and the options you set) to `api.page-ops.com` with your key.
 - No analytics, no telemetry, no remote code, no third-party scripts.
+
+## Attribution
+
+Poster template layout and watermark behaviour are derived from the MIT-licensed
+[pageops-screenshot-desktop-tool](https://github.com/PageOps-dev/pageops-screenshot-desktop-tool)
+(`src/renderer/utils/posterGenerator.ts`), rewritten here as dependency-free browser Canvas code.
 
 ## Chrome Web Store checklist
 

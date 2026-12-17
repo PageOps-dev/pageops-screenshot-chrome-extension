@@ -14,9 +14,24 @@ const els = {
   colorScheme: $('optColorScheme'),
   autoScroll: $('optAutoScroll'),
   fullPage: $('optFullPage'),
+  exportPanel: $('exportPanel'),
+  template: $('optTemplate'),
+  background: $('optBackground'),
+  posterTitle: $('optPosterTitle'),
+  posterSubtitle: $('optPosterSubtitle'),
+  accent: $('optAccent'),
+  brand: $('optBrand'),
+  watermark: $('optWatermark'),
+  watermarkText: $('optWatermarkText'),
+  watermarkPos: $('optWatermarkPos'),
+  watermarkOpacity: $('optWatermarkOpacity'),
+  exportImage: $('exportImage'),
   output: $('output'),
   status: $('status'),
 };
+
+// 最近一次本地截图（模板导出/复制代码的数据源）
+let lastCapture = null;
 
 init();
 
@@ -26,6 +41,11 @@ async function init() {
   els.captureVisible.addEventListener('click', captureVisibleArea);
   els.captureFullPage.addEventListener('click', captureFullPage);
   els.captureElement.addEventListener('click', startElementPick);
+
+  els.exportImage.addEventListener('click', exportImage);
+  $('copyDataUrl').addEventListener('click', (event) => copyAs('data', event.currentTarget));
+  $('copyImgTag').addEventListener('click', (event) => copyAs('img', event.currentTarget));
+  $('copyCss').addEventListener('click', (event) => copyAs('css', event.currentTarget));
 
   // 打开图标即捕获当前可视区（非 http(s) 页面不自动触发，避免报错噪音）
   const tab = await currentTab();
@@ -73,6 +93,7 @@ function setBusy(busy) {
 function clearOutput() {
   els.output.className = 'output hidden';
   els.output.innerHTML = '';
+  els.exportPanel.classList.add('hidden');
 }
 
 function showProgress(label) {
@@ -106,21 +127,25 @@ async function send(msg) {
   }
 }
 
-function timestamp() {
-  return new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
-}
-
 // ---------- 免费：可视区截图（纯本地） ----------
-
 async function captureVisibleArea() {
   clearOutput();
+  lastCapture = null;
   setBusy(true);
   showProgress('Capturing visible area…');
   try {
     const tab = await currentTab();
     const dataUrl = await chrome.tabs.captureVisibleTab(tab.windowId, { format: 'png' });
     const size = await imageSize(dataUrl);
+    lastCapture = {
+      dataUrl,
+      width: size.width,
+      height: size.height,
+      url: (tab && tab.url) || '',
+      title: (tab && tab.title) || '',
+    };
     renderLocalResult(dataUrl, size.width, size.height);
+    els.exportPanel.classList.remove('hidden');
   } catch (err) {
     showMessageCard({
       title: 'Capture failed',
@@ -152,8 +177,20 @@ function renderLocalResult(dataUrl, width, height) {
       </div>
     </div>`;
 
-  $('downloadLocal').addEventListener('click', () => {
-    PageOps.saveDataUrl(dataUrl, `pageops-visible-${timestamp()}.png`);
+  $('downloadLocal').addEventListener('click', async (event) => {
+    const btn = event.currentTarget;
+    const watermark = buildWatermark();
+    try {
+      if (!watermark.enabled) {
+        PageOps.saveDataUrl(dataUrl, PageOps.fileNameFor(lastCapture.url, 'screenshot'));
+        return;
+      }
+      const bitmap = await PageOpsRender.loadBitmap(dataUrl);
+      const blob = await PageOpsRender.renderOriginal(bitmap, watermark);
+      PageOps.saveBlob(blob, PageOps.fileNameFor(lastCapture.url, 'watermarked'));
+    } catch {
+      flash(btn, 'Failed');
+    }
   });
 
   $('copyLocal').addEventListener('click', async (event) => {
@@ -173,6 +210,91 @@ function flash(btn, text) {
   setTimeout(() => {
     btn.textContent = original;
   }, 1200);
+}
+
+// ---------- 本地导出：模板海报 / 水印 / 复制为代码 ----------
+
+function buildWatermark() {
+  const text = els.watermarkText.value.trim();
+  return {
+    enabled: els.watermark.checked && text.length > 0,
+    text,
+    position: els.watermarkPos.value,
+    opacity: Number(els.watermarkOpacity.value),
+  };
+}
+
+function buildPosterConfig(templateId) {
+  const brandText = els.brand.value.trim();
+  return {
+    ...PageOpsRender.DEFAULT_CONFIG,
+    templateId,
+    title: els.posterTitle.value.trim(),
+    subtitle: els.posterSubtitle.value.trim(),
+    brandText,
+    showBrand: brandText.length > 0,
+    accentColor: els.accent.value,
+    backgroundStyle: els.background.value,
+  };
+}
+
+async function exportImage() {
+  if (!lastCapture) return;
+  const btn = els.exportImage;
+  const label = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = 'Rendering…';
+  try {
+    const bitmap = await PageOpsRender.loadBitmap(lastCapture.dataUrl);
+    const watermark = buildWatermark();
+    const templateId = els.template.value;
+    let blob;
+    let suffix;
+
+    if (templateId === 'original') {
+      blob = await PageOpsRender.renderOriginal(bitmap, watermark);
+      suffix = watermark.enabled ? 'watermarked' : 'screenshot';
+    } else {
+      blob = await PageOpsRender.renderPoster(
+        bitmap,
+        buildPosterConfig(templateId),
+        {
+          url: lastCapture.url,
+          viewport: { width: lastCapture.width, height: lastCapture.height },
+          timestamp: Date.now(),
+        },
+        watermark
+      );
+      suffix = templateId;
+    }
+
+    PageOps.saveBlob(blob, PageOps.fileNameFor(lastCapture.url, suffix));
+    btn.textContent = 'Saved';
+  } catch (err) {
+    showMessageCard({ title: 'Export failed', message: (err && err.message) || 'Could not render the image.' });
+  } finally {
+    setTimeout(() => {
+      btn.textContent = label;
+      btn.disabled = false;
+    }, 1200);
+  }
+}
+
+async function copyAs(kind, btn) {
+  if (!lastCapture) return;
+  const { dataUrl, url } = lastCapture;
+  const host = PageOps.hostOf(url) || 'page';
+  const text = kind === 'img'
+    ? `<img src="${dataUrl}" alt="Screenshot of ${host}">`
+    : kind === 'css'
+      ? `background-image: url("${dataUrl}");`
+      : dataUrl;
+  try {
+    await PageOps.copyText(text);
+    flash(btn, 'Copied');
+  } catch {
+    flash(btn, 'Copy failed');
+  }
 }
 
 // ---------- 高级：云端 API 截图 ----------

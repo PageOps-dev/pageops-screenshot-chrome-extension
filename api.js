@@ -103,6 +103,39 @@ const PageOps = {
     a.remove();
   },
 
+  saveBlob(blob, filename) {
+    const objectUrl = URL.createObjectURL(blob);
+    PageOps.saveDataUrl(objectUrl, filename);
+    setTimeout(() => URL.revokeObjectURL(objectUrl), 60000);
+  },
+
+  hostOf(url) {
+    try {
+      return new URL(url).hostname;
+    } catch {
+      return '';
+    }
+  },
+
+  // 下载文件名：域名-路径-模板/水印标记-时间.png
+  fileNameFor(url, suffix) {
+    let hostName = 'screenshot';
+    let path = '';
+    try {
+      const parsed = new URL(url);
+      hostName = parsed.hostname.replace(/^www\./, '') || hostName;
+      path = parsed.pathname
+        .replace(/^\/+|\/+$/g, '')
+        .replace(/[^a-z0-9]+/gi, '-')
+        .replace(/^-+|-+$/g, '')
+        .slice(0, 40);
+    } catch {
+      // 非标准 URL 时退回默认前缀
+    }
+    const stamp = new Date().toISOString().slice(0, 16).replace('T', '-').replace(':', '');
+    return `${[hostName, path, suffix, stamp].filter(Boolean).join('-')}.png`;
+  },
+
   // 远端图片：优先 fetch 后保存；跨域受限时回退为在新标签页打开
   async saveRemoteImage(url, filename) {
     try {

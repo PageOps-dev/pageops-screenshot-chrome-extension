@@ -102,6 +102,16 @@
     .dot { width: 7px; height: 7px; border-radius: 50%; flex: none; }
     .dot.ok { background: var(--ok); box-shadow: 0 0 6px rgba(52,211,153,.7); }
     .dot.off { background: #64748b; }
+    .panel.hidden { display: none; }
+    .field.wide { grid-column: 1 / -1; }
+    .field input[type="color"] { height: 30px; padding: 2px; }
+    .field input[type="range"] { padding: 0; accent-color: #0ea5e9; }
+    .check + .grid { margin-top: 8px; }
+    button.mini {
+      flex: 1; font-size: 11.5px; padding: 6px 8px; border-radius: 6px;
+      background: var(--card-2); color: var(--muted); border: 1px solid var(--border);
+    }
+    button.mini:hover { color: var(--text); }
   </style>
 </head>
 <body>
@@ -171,12 +181,74 @@
       <label class="check"><input id="optFullPage" type="checkbox" checked /> fullPage</label>
     </details>
 
+    <details id="exportPanel" class="panel hidden">
+      <summary>Export &amp; watermark</summary>
+      <div class="grid">
+        <label class="field"><span>Template</span>
+          <select id="optTemplate">
+            <option value="original">Original PNG</option>
+            <option value="instagram-product">Instagram 1080×1350</option>
+            <option value="instagram-story">Story 1080×1920</option>
+            <option value="facebook-ad">Facebook ad 1200×628</option>
+            <option value="twitter-card">X card 1200×675</option>
+            <option value="trust-badge">Trust badge 800×800</option>
+          </select>
+        </label>
+        <label class="field"><span>Background</span>
+          <select id="optBackground">
+            <option value="gradient">Gradient</option>
+            <option value="dark">Dark</option>
+            <option value="solid">Light</option>
+          </select>
+        </label>
+        <label class="field wide"><span>Title</span>
+          <input id="optPosterTitle" type="text" placeholder="Optional headline" />
+        </label>
+        <label class="field wide"><span>Subtitle</span>
+          <input id="optPosterSubtitle" type="text" placeholder="Optional subline" />
+        </label>
+        <label class="field"><span>Accent</span>
+          <input id="optAccent" type="color" value="#6366f1" />
+        </label>
+        <label class="field"><span>Brand text</span>
+          <input id="optBrand" type="text" value="Captured with PageOps" />
+        </label>
+      </div>
+      <label class="check"><input id="optWatermark" type="checkbox" /> Watermark</label>
+      <div class="grid">
+        <label class="field"><span>Watermark text</span>
+          <input id="optWatermarkText" type="text" placeholder="Confidential" />
+        </label>
+        <label class="field"><span>Position</span>
+          <select id="optWatermarkPos">
+            <option value="bottom-right">Bottom right</option>
+            <option value="bottom-left">Bottom left</option>
+            <option value="top-right">Top right</option>
+            <option value="top-left">Top left</option>
+            <option value="center">Center</option>
+          </select>
+        </label>
+        <label class="field wide"><span>Opacity</span>
+          <input id="optWatermarkOpacity" type="range" min="0.1" max="1" step="0.05" value="0.7" />
+        </label>
+      </div>
+      <div class="btnrow">
+        <button id="exportImage" class="primary">Export PNG</button>
+      </div>
+      <div class="btnrow">
+        <button id="copyDataUrl" class="mini">Copy data URL</button>
+        <button id="copyImgTag" class="mini">Copy img tag</button>
+        <button id="copyCss" class="mini">Copy CSS</button>
+      </div>
+    </details>
+
     <section id="output" class="output hidden"></section>
   </main>
 
   <footer id="status" class="status"></footer>
 
   <script src="api.js"></script>
+  <script src="render.js"></script>
   <script src="popup.js"></script>
 </body>
 </html>
