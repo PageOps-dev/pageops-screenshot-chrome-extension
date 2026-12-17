@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Privacy Policy — PageOps Screenshot</title>
+  <style>
+    :root {
+      --bg: #020617;
+      --card: #0b1220;
+      --border: #1e293b;
+      --text: #e2e8f0;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --ok: #34d399;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font: 15px/1.65 "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
+    }
+    .wrap { max-width: 760px; margin: 0 auto; padding: 48px 22px 72px; }
+    header { display: flex; align-items: center; gap: 10px; margin-bottom: 26px; }
+    header img { width: 30px; height: 30px; border-radius: 7px; }
+    header a { color: var(--text); text-decoration: none; font-weight: 600; }
+    h1 { font-size: 27px; line-height: 1.25; margin: 0 0 8px; }
+    .updated { color: var(--muted); font-size: 13px; margin: 0 0 28px; }
+    h2 { font-size: 15px; text-transform: uppercase; letter-spacing: .07em; color: var(--muted); margin: 34px 0 12px; }
+    p { margin: 0 0 14px; color: #cbd5e1; }
+    ul { margin: 0 0 16px; padding-left: 20px; color: #cbd5e1; }
+    li { margin-bottom: 7px; }
+    strong { color: var(--text); font-weight: 600; }
+    a { color: var(--accent); }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 18px 20px; margin: 0 0 18px; }
+    .card ul { margin-bottom: 0; }
+    table { width: 100%; border-collapse: collapse; font-size: 13.5px; margin: 0 0 18px; }
+    th, td { text-align: left; padding: 9px 10px; border-bottom: 1px solid var(--border); vertical-align: top; color: #cbd5e1; }
+    th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: .05em; }
+    code {
+      font-family: ui-monospace, Consolas, monospace; font-size: 12.5px;
+      background: #0f172a; border: 1px solid var(--border); border-radius: 5px; padding: 1px 5px;
+    }
+    footer { margin-top: 40px; padding-top: 18px; border-top: 1px solid var(--border); color: var(--muted); font-size: 13px; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <svg width="30" height="30" viewBox="0 0 32 32" aria-hidden="true">
+        <defs>
+          <linearGradient id="pg-mark" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0" stop-color="#38bdf8" />
+            <stop offset="1" stop-color="#6366f1" />
+          </linearGradient>
+        </defs>
+        <rect width="32" height="32" rx="8" fill="url(#pg-mark)" />
+        <path d="M11 23V9h6.2a4.6 4.6 0 0 1 0 9.2H14" fill="none" stroke="#020617" stroke-width="2.6" stroke-linecap="round" />
+      </svg>
+      <a href="./index.html">PageOps Screenshot</a>
+    </header>
+
+    <h1>Privacy Policy</h1>
+    <p class="updated">Chrome extension · Last updated 2026-12-17</p>
+
+    <div class="card">
+      <ul>
+        <li><strong>Visible-area screenshots never leave your browser.</strong> They are captured by
+            Chrome on your machine and are not uploaded anywhere.</li>
+        <li><strong>Page URLs go to PageOps only when you start a cloud capture</strong> (full page or
+            element), together with your API key and the options you selected.</li>
+        <li><strong>No analytics, no telemetry, no ads, no remote code.</strong></li>
+      </ul>
+    </div>
+
+    <h2>Data the extension processes</h2>
+    <table>
+      <thead>
+        <tr><th>Data</th><th>Destination</th><th>Purpose</th></tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>Visible-area screenshot (PNG)</td>
+          <td>Your device only</td>
+          <td>Free capture, preview, download, clipboard copy, poster and watermark export</td>
+        </tr>
+        <tr>
+          <td>Page URL and capture options (<code>fullPage</code>, <code>waitUntil</code>,
+              <code>delayMs</code>, <code>viewport</code>, <code>device</code>,
+              <code>colorScheme</code>, <code>autoScroll</code>, <code>selector</code>)</td>
+          <td><code>https://api.page-ops.com</code>, only on a cloud capture you trigger</td>
+          <td>Runs the screenshot job on the PageOps cloud browser</td>
+        </tr>
+        <tr>
+          <td>API key</td>
+          <td><code>chrome.storage.sync</code> in your Chrome profile</td>
+          <td>Authenticates PageOps API requests</td>
+        </tr>
+        <tr>
+          <td>Capture history — last 20 PNGs</td>
+          <td>IndexedDB in your browser profile</td>
+          <td>Re-open, re-download and re-export recent captures</td>
+        </tr>
+        <tr>
+          <td>Activity log — last 50 API calls (status code, timing, job ID, error code)</td>
+          <td><code>chrome.storage.local</code> in your browser profile</td>
+          <td>Debugging, copyable as a cURL command</td>
+        </tr>
+        <tr>
+          <td>Capture presets — up to 5</td>
+          <td><code>chrome.storage.sync</code> in your Chrome profile</td>
+          <td>Reuse capture options; presets never contain the API key</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <h2>Cloud captures and PageOps</h2>
+    <p>
+      Cloud captures are executed by the PageOps Screenshot API and are therefore also governed by the
+      <a href="https://app.page-ops.com/en-US/privacy" target="_blank" rel="noreferrer">PageOps privacy policy</a>.
+      Screenshot results are retained for 7 days by default. The cloud browser fetches pages anonymously:
+      your cookies and logged-in session are not forwarded to PageOps.
+    </p>
+
+    <h2>What the extension never does</h2>
+    <ul>
+      <li>It never uploads visible-area screenshots, history, presets or the activity log.</li>
+      <li>It never collects or forwards your cookies or browsing history.</li>
+      <li>It never loads remote code — every script ships inside the extension package.</li>
+      <li>It does not request <code>tabs</code>, <code>cookies</code>, <code>history</code>,
+          <code>downloads</code> or <code>&lt;all_urls&gt;</code>.</li>
+    </ul>
+
+    <h2>Permissions</h2>
+    <table>
+      <thead><tr><th>Permission</th><th>Purpose</th></tr></thead>
+      <tbody>
+        <tr><td><code>activeTab</code></td><td>Capture the current tab or inject the element picker, only after an explicit click</td></tr>
+        <tr><td><code>scripting</code></td><td>Inject the element picker overlay and read the page's device pixel ratio</td></tr>
+        <tr><td><code>storage</code></td><td>Store the API key, presets and activity log in your Chrome profile</td></tr>
+        <tr><td><code>clipboardWrite</code></td><td>Copy PNGs, data URLs and cURL commands</td></tr>
+        <tr><td><code>https://api.page-ops.com/*</code></td><td>The only host the extension can contact</td></tr>
+      </tbody>
+    </table>
+
+    <h2>Deleting your data</h2>
+    <ul>
+      <li>Clear the API key on the extension's Settings page.</li>
+      <li>Clear capture history from the popup ("Clear all") and the activity log from Settings.</li>
+      <li>Uninstalling the extension removes all local data Chrome stored for it.</li>
+      <li>Server-side screenshots can be deleted from your PageOps dashboard or by contacting support.</li>
+    </ul>
+
+    <h2>Contact</h2>
+    <p>Questions about this policy: <a href="mailto:helpdesk@page-ops.com">helpdesk@page-ops.com</a></p>
+
+    <footer>
+      PageOps Screenshot is distributed under the MIT licence. Source code:
+      <a href="https://github.com/PageOps-dev/pageops-screenshot-chrome-extension" target="_blank" rel="noreferrer">github.com/PageOps-dev/pageops-screenshot-chrome-extension</a>
+    </footer>
+  </div>
+</body>
+</html>

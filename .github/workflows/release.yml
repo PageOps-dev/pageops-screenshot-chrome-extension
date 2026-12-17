@@ -1,0 +1,57 @@
+name: Release
+
+# 打 tag（v1.2.0 之类）时打包扩展 zip 并挂到 GitHub Release；
+# 也可在 Actions 页面手动触发，仅生成 artifact。
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Syntax check every script
+        run: |
+          for file in *.js; do
+            echo "node --check $file"
+            node --check "$file"
+          done
+
+      - name: Package extension zip
+        run: |
+          mkdir -p dist
+          NAME="pageops-screenshot-${GITHUB_REF_NAME:-dev}.zip"
+          zip -r "dist/$NAME" . \
+            -x ".git/*" \
+            -x ".github/*" \
+            -x "docs/*" \
+            -x ".screenshots/*" \
+            -x ".trae-html-share-packages/*" \
+            -x "icons/pageops.png" \
+            -x "icons/pageops.dark.png" \
+            -x ".gitignore" \
+            -x "*.md" \
+            -x "Requirement.txt" \
+            -x "dist/*"
+          unzip -l "dist/$NAME"
+
+      - name: Upload workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: pageops-screenshot-extension
+          path: dist/*.zip
+
+      - name: Attach zip to the release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*.zip
+          generate_release_notes: true
