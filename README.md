@@ -28,6 +28,7 @@ background.js      Service worker: API calls, activity log, element-picker injec
 api.js             Shared constants/helpers (URLs, error mapping, presets, PNG tEXt, cURL, downloads)
 render.js          Canvas compositing: poster templates + watermark (vanilla, no deps)
 popup.html/js      Three entry points, capture options + presets, export/watermark, history, status bar
+batch.html/js      Batch URLs (max 20, concurrency 3, 429 back-off), manual headers/cookies, result downloads
 options.html/js    API key storage (masked), Test connection, activity log, register CTA
 result.html/js     Job polling (60s timeout), result URL, copy/download/open
 icons/             icon16|32|48|128 (pageops.png) and icon-dark16|32|48|128 (pageops.dark.png)
@@ -52,6 +53,8 @@ LICENSE            MIT
 | **PNG metadata** | **Local** | Local downloads carry `tEXt` chunks `PageOps.URL`, `PageOps.Viewport`, `PageOps.DPR`, `PageOps.Captured` (ISO timestamp). Written by the extension with its own CRC32 implementation — no dependency, no network. |
 | **Full page** | **Cloud API** `POST /api/v1/screenshots` (`fullPage: true`) | Async job, popup opens a result tab that polls `GET /api/v1/screenshots/{jobId}`. Can take a while on long pages. |
 | **Element** | **Cloud API** (`selector` + `fullPage: false`) | Injects a picker overlay into the page; on click it resolves a CSS selector and starts the job. Result opens in a tab. |
+| **Batch URLs** | **Cloud API** (opened from the popup) | Up to 20 URLs, 3 jobs in flight, per-URL polling (120s), automatic back-off on HTTP 429 (1s → 2s → 4s → 8s). Each row shows status, job ID, thumbnail, and **Copy URL / Download / Open**. |
+| **Manual headers / cookies** | **Cloud API** request body | Paste headers as a JSON object and cookies as Cookie-header text, a JSON object or the API's `cookies[]` array. `Authorization`, `Host`, `Content-Length` and `Connection` are ignored (the PageOps key is always the auth header). Values live only in the form — never in presets, history or the activity log. |
 | **Options form** (waitUntil, delayMs, viewport, device, colorScheme, autoScroll, fullPage) | **Cloud API** request body | Field names follow the public API docs. |
 | **API key settings** | Local storage + `GET /api/v1/webhook-endpoints` (401/200 check) | Key kept in `chrome.storage.sync`. |
 | **Status bar** | Local | “API key configured” / “No API key — Get one free →”. |
@@ -73,6 +76,8 @@ LICENSE            MIT
 
 - IndexedDB is trimmed to the newest 20 entries after every capture.
 - The API key is never copied into presets, the activity log or PNG metadata.
+- Manual headers/cookies entered in the popup or the batch page are kept in the form fields only:
+  they are never written to storage, and the activity log records them as `[redacted]`.
 - Nothing in this table leaves the browser; only cloud captures contact `api.page-ops.com`.
 
 ### Cloud capture flow
@@ -119,6 +124,23 @@ Element capture (picker output):
 
 Only options you actually fill in are sent; empty `viewport`, `device`, `colorScheme` and `delayMs`
 are omitted so the server defaults apply.
+
+Manual headers / cookies (from the popup or the batch page):
+
+```json
+{
+  "url": "https://example.com/account",
+  "fullPage": false,
+  "headers": { "Accept-Language": "en-US,en;q=0.9" },
+  "cookies": [
+    { "name": "session", "value": "abc123", "domain": "example.com", "path": "/", "secure": true }
+  ]
+}
+```
+
+Cookie-header text (`session=abc123; theme=dark`) and a plain JSON object
+(`{"session": "abc123"}`) are converted to that `cookies[]` shape; cookie domains default to the
+target page's host, as documented by the API.
 
 ## Permissions
 

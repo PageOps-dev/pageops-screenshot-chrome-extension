@@ -16,7 +16,8 @@ This policy covers the PageOps Screenshot Chrome extension. The same text is pub
 | Data | Where it goes | Why |
 |---|---|---|
 | Visible-area screenshot (PNG) | Stays on your device | Free capture, preview, download, clipboard, poster/watermark export |
-| Page URL and capture options (`fullPage`, `waitUntil`, `delayMs`, `viewport`, `device`, `colorScheme`, `autoScroll`, `selector`) | `https://api.page-ops.com` only when you trigger a cloud capture | Runs the screenshot job on the PageOps cloud browser |
+| Page URL and capture options (`fullPage`, `waitUntil`, `delayMs`, `viewport`, `device`, `colorScheme`, `autoScroll`, `selector`) | `https://api.page-ops.com` only when you trigger a cloud capture | Runs the screenshot job on the PageOps cloud browser (one job per URL in a batch) |
+| Manual headers / cookies, only if you paste them | `https://api.page-ops.com`, only with the capture or batch you start | Capture pages that need a target-site token or session; never written to storage, redacted in the activity log |
 | API key | `chrome.storage.sync` (your Chrome profile) | Authenticates requests to the PageOps API |
 | Capture history (last 20 PNGs) | IndexedDB in your browser profile | Lets you re-open, re-download and re-export recent captures |
 | Activity log (last 50 API calls) | `chrome.storage.local` in your browser profile | Shows status codes, timings, job IDs and error codes; copyable as cURL |
@@ -29,7 +30,8 @@ subject to your PageOps account's retention settings (screenshot results are kep
 ## What the extension never does
 
 - It never uploads visible-area screenshots, history, presets or the activity log.
-- It never reads or forwards your cookies or browsing history to PageOps.
+- It never reads your browser cookies or browsing history; only header/cookie values you paste
+  yourself are sent, together with the capture you start.
 - It never injects remote code; all scripts ship inside the extension package.
 - It does not request the `tabs`, `cookies`, `history`, `downloads` or `<all_urls>` permissions.
   The element picker is injected only into the active tab, only after you click the extension.

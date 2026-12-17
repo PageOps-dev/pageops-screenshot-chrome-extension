@@ -163,6 +163,99 @@ const PageOps = {
     return chrome.tabs.create({ url: chrome.runtime.getURL(`result.html?${q.toString()}`) });
   },
 
+  // ---------- P2：手动 headers / cookies（仅随本次请求发送，不落盘） ----------
+  // headers 输入：JSON 对象，例如 {"Referer": "https://example.com"}
+  parseHeadersInput(text) {
+    const raw = String(text == null ? '' : text).trim();
+    if (!raw) return { ok: true, value: null };
+
+    let parsed;
+    try {
+      parsed = JSON.parse(raw);
+    } catch {
+      return { ok: false, message: 'Headers must be a JSON object, e.g. {"Referer": "https://example.com"}' };
+    }
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return { ok: false, message: 'Headers must be a JSON object (key → value).' };
+    }
+
+    const out = {};
+    for (const [key, value] of Object.entries(parsed)) {
+      const name = key.trim();
+      // 认证头由扩展固定为 PageOps key，长度与主机头由服务端接管
+      if (!name || BLOCKED_HEADERS.has(name.toLowerCase())) continue;
+      if (typeof value !== 'string' && typeof value !== 'number' && typeof value !== 'boolean') {
+        return { ok: false, message: `Header "${name}" must be a string.` };
+      }
+      out[name] = String(value);
+      if (Object.keys(out).length >= 30) break;
+    }
+    return { ok: true, value: Object.keys(out).length ? out : null };
+  },
+
+  // cookies 输入：Cookie 头文本（a=1; b=2）、JSON 对象或 API 的 cookies[] 数组
+  parseCookiesInput(text) {
+    const raw = String(text == null ? '' : text).trim();
+    if (!raw) return { ok: true, value: null };
+
+    if (raw.startsWith('[') || raw.startsWith('{')) {
+      let parsed;
+      try {
+        parsed = JSON.parse(raw);
+      } catch {
+        return { ok: false, message: 'Cookies look like JSON but could not be parsed.' };
+      }
+
+      if (Array.isArray(parsed)) {
+        const list = [];
+        for (const entry of parsed) {
+          if (!entry || typeof entry !== 'object' || typeof entry.name !== 'string' || !entry.name) {
+            return { ok: false, message: 'Each cookie object needs a "name" and a "value".' };
+          }
+          list.push(normalizeCookie(entry));
+          if (list.length >= 50) break;
+        }
+        return list.length ? { ok: true, value: list } : { ok: true, value: null };
+      }
+
+      if (parsed && typeof parsed === 'object') {
+        const list = Object.entries(parsed)
+          .filter(([name, value]) => name.trim() && (typeof value === 'string' || typeof value === 'number'))
+          .map(([name, value]) => ({ name: name.trim(), value: String(value) }))
+          .slice(0, 50);
+        return list.length
+          ? { ok: true, value: list }
+          : { ok: false, message: 'The cookie JSON object has no "name": "value" pairs.' };
+      }
+      return { ok: false, message: 'Cookies must be Cookie header text, a JSON object or a JSON array.' };
+    }
+
+    const list = [];
+    raw.split(';').forEach((pair) => {
+      const index = pair.indexOf('=');
+      if (index <= 0) return;
+      const name = pair.slice(0, index).trim();
+      const value = pair.slice(index + 1).trim();
+      if (name) list.push({ name, value });
+    });
+    if (!list.length) return { ok: false, message: 'Could not read any "name=value" pairs from the cookie text.' };
+    return { ok: true, value: list.slice(0, 50) };
+  },
+
+  // 把手动 headers/cookies 合入请求体；解析失败时返回可展示的错误
+  applyManualAuth(params, inputs = {}) {
+    const headers = PageOps.parseHeadersInput(inputs.headers);
+    if (!headers.ok) return { ok: false, message: headers.message };
+
+    const cookies = PageOps.parseCookiesInput(inputs.cookies);
+    if (!cookies.ok) return { ok: false, message: cookies.message };
+
+    const out = { ...params };
+    if (headers.value) out.headers = headers.value;
+    if (cookies.value && cookies.value.length) out.cookies = cookies.value;
+    return { ok: true, params: out };
+  },
+
   // ---------- P1：Capture presets（最多 5 组，存 storage.sync，绝不含 API key） ----------
   PRESET_LIMIT: 5,
 
@@ -236,6 +329,21 @@ const PageOps = {
 
 // 预设里允许出现的字段（仅截屏参数，绝不含 apiKey）
 const PRESET_OPTION_FIELDS = ['fullPage', 'waitUntil', 'delayMs', 'viewport', 'device', 'colorScheme', 'autoScroll'];
+
+// 手动 headers 中不允许覆盖的请求头（认证由扩展统一注入）
+const BLOCKED_HEADERS = new Set(['authorization', 'host', 'content-length', 'connection']);
+
+function normalizeCookie(entry) {
+  const cookie = { name: String(entry.name), value: String(entry.value == null ? '' : entry.value) };
+  if (typeof entry.domain === 'string' && entry.domain) cookie.domain = entry.domain;
+  if (typeof entry.path === 'string' && entry.path) cookie.path = entry.path;
+  if (entry.secure === true) cookie.secure = true;
+  if (entry.httpOnly === true) cookie.httpOnly = true;
+  if (typeof entry.sameSite === 'string' && entry.sameSite) cookie.sameSite = entry.sameSite;
+  const expires = Number(entry.expires);
+  if (Number.isFinite(expires) && expires > 0) cookie.expires = Math.round(expires);
+  return cookie;
+}
 
 function pickCaptureOptions(options) {
   const source = options && typeof options === 'object' ? options : {};

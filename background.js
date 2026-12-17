@@ -21,6 +21,8 @@ async function handleMessage(msg, sender) {
     case 'elementPicked':
       return onElementPicked(msg, sender);
     case 'pickCancelled':
+      // 取消拾取时清掉暂存的手动 headers/cookies
+      await chrome.storage.session.remove('pendingOptions');
       return { ok: true };
     default:
       return { ok: false, code: 'unknown', message: `Unknown message: ${msg && msg.type}` };
@@ -103,13 +105,23 @@ async function logActivity(entry) {
   }
 }
 
+// 日志里不保留手动 headers/cookies 的具体值（避免 Cookie 落盘）
+function sanitizeRequest(params) {
+  if (!params || typeof params !== 'object') return null;
+  const out = { ...params };
+  if (out.headers) out.headers = '[redacted]';
+  if (Array.isArray(out.cookies)) out.cookies = `[${out.cookies.length} cookie(s) redacted]`;
+  else if (out.cookies) out.cookies = '[redacted]';
+  return out;
+}
+
 async function createJob(params, type = 'createJob') {
   if (!params || !params.url) return { ok: false, code: 'bad_request', message: 'No page URL available for capture.' };
 
   const res = await callApi(
     '/screenshots',
     { method: 'POST', body: JSON.stringify(params) },
-    { type, requestBody: params }
+    { type, requestBody: sanitizeRequest(params) }
   );
   if (!res.ok) return res;
 
@@ -172,6 +184,8 @@ async function startPick(options) {
 // 元素拾取完成后创建 job，并在新标签页展示结果
 async function onElementPicked(msg, sender) {
   const { pendingOptions } = await chrome.storage.session.get('pendingOptions');
+  // 拾取完成后立即清除会话中的参数（含手动 cookies）
+  await chrome.storage.session.remove('pendingOptions');
   const tab = sender && sender.tab;
   const url = msg.url || (tab && tab.url) || '';
 

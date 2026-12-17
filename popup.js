@@ -31,6 +31,9 @@ const els = {
   presetSelect: $('presetSelect'),
   deletePreset: $('deletePreset'),
   presetHint: $('presetHint'),
+  headers: $('optHeaders'),
+  cookies: $('optCookies'),
+  openBatch: $('openBatch'),
   historyPanel: $('historyPanel'),
   historyList: $('historyList'),
   historyCount: $('historyCount'),
@@ -54,6 +57,9 @@ async function init() {
   els.captureVisible.addEventListener('click', captureVisibleArea);
   els.captureFullPage.addEventListener('click', captureFullPage);
   els.captureElement.addEventListener('click', startElementPick);
+  els.openBatch.addEventListener('click', () => {
+    chrome.tabs.create({ url: chrome.runtime.getURL('batch.html') });
+  });
 
   els.exportImage.addEventListener('click', exportImage);
   $('copyDataUrl').addEventListener('click', (event) => copyAs('data', event.currentTarget));
@@ -650,10 +656,18 @@ async function captureFullPage() {
 
   setBusy(true);
   showProgress('Creating job — full-page captures can take a while…');
-  const params = collectOptions(els.fullPage.checked);
-  params.url = tab.url;
+  const base = collectOptions(els.fullPage.checked);
+  base.url = tab.url;
 
-  const created = await send({ type: 'createJob', params });
+  // 手动 headers/cookies：解析失败直接提示，不发起请求
+  const auth = PageOps.applyManualAuth(base, { headers: els.headers.value, cookies: els.cookies.value });
+  if (!auth.ok) {
+    setBusy(false);
+    showMessageCard({ title: 'Manual headers / cookies', message: auth.message });
+    return;
+  }
+
+  const created = await send({ type: 'createJob', params: auth.params });
   setBusy(false);
 
   if (!created.ok) {
@@ -677,7 +691,16 @@ async function startElementPick() {
 
   setBusy(true);
   showProgress('Preparing element picker…');
-  const res = await send({ type: 'startPick', options: collectOptions(false) });
+
+  // 元素截图也带上手动 headers/cookies（随 pendingOptions 存入 session，拾取后清除）
+  const auth = PageOps.applyManualAuth(collectOptions(false), { headers: els.headers.value, cookies: els.cookies.value });
+  if (!auth.ok) {
+    setBusy(false);
+    showMessageCard({ title: 'Manual headers / cookies', message: auth.message });
+    return;
+  }
+
+  const res = await send({ type: 'startPick', options: auth.params });
   setBusy(false);
 
   if (!res.ok) {

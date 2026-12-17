@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>PageOps Screenshot — Batch</title>
+  <style>
+    :root {
+      --bg: #020617;
+      --card: #0b1220;
+      --card-2: #0f172a;
+      --border: #1e293b;
+      --text: #e2e8f0;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --ok: #34d399;
+      --err: #fb7185;
+      --warn: #fbbf24;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: var(--bg);
+      color: var(--text);
+      font: 14px/1.55 "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
+    }
+    .wrap { max-width: 880px; margin: 0 auto; padding: 32px 22px 64px; }
+    header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 22px; }
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 600; }
+    .brand img { width: 26px; height: 26px; border-radius: 6px; }
+    header a { color: var(--muted); text-decoration: none; font-size: 13px; }
+    header a:hover { color: var(--text); }
+    h1 { font-size: 21px; margin: 0 0 6px; }
+    .lead { color: var(--muted); font-size: 13px; margin: 0 0 22px; }
+    h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .07em; color: var(--muted); margin: 20px 0 10px; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 18px 20px; margin-bottom: 16px; }
+    .card h2:first-child { margin-top: 0; }
+    textarea, input[type="number"], input[type="text"], select {
+      width: 100%;
+      background: #020617;
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 10px;
+      font: inherit;
+      font-size: 13px;
+    }
+    code { font-family: ui-monospace, Consolas, monospace; font-size: 12px; color: #cbd5e1; }
+    textarea { font-family: ui-monospace, Consolas, monospace; font-size: 12.5px; resize: vertical; }
+    textarea:focus, input:focus, select:focus { outline: none; border-color: #0ea5e9; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+    .field { display: flex; flex-direction: column; gap: 5px; font-size: 11.5px; color: var(--muted); }
+    .field.wide { grid-column: 1 / -1; }
+    .check { display: inline-flex; align-items: center; gap: 7px; margin: 10px 16px 0 0; color: var(--muted); font-size: 12.5px; }
+    .check input { accent-color: #0ea5e9; margin: 0; }
+    .count { color: var(--muted); font-weight: 400; text-transform: none; letter-spacing: 0; }
+    .hint { color: var(--muted); font-size: 12px; margin: 10px 0 0; }
+    .actions { display: flex; align-items: center; gap: 10px; margin-top: 18px; flex-wrap: wrap; }
+    button {
+      font: inherit; cursor: pointer; border-radius: 8px; padding: 8px 14px;
+      border: 1px solid var(--border); background: transparent; color: var(--text); white-space: nowrap;
+    }
+    button:hover:not(:disabled) { background: var(--card-2); }
+    button.primary { background: #0ea5e9; border-color: #0ea5e9; color: #001018; font-weight: 600; }
+    button.primary:hover:not(:disabled) { background: var(--accent); }
+    button:disabled { opacity: .5; cursor: default; }
+    .msg { font-size: 12.5px; }
+    .msg.err { color: var(--err); }
+    .msg.ok { color: var(--ok); }
+    .warn-card { border-color: rgba(251,191,36,.4); background: rgba(251,191,36,.06); }
+    .warn-title { color: var(--warn); font-weight: 600; margin-bottom: 4px; }
+    .warn-card p { margin: 0; color: var(--muted); font-size: 13px; }
+    .warn-card a { color: var(--accent); }
+    .summary { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+    .summary h2 { margin: 0; }
+    .results { display: flex; flex-direction: column; gap: 8px; }
+    .empty { color: var(--muted); font-size: 13px; }
+    .row {
+      display: flex; gap: 12px; align-items: flex-start;
+      border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; background: #020617;
+    }
+    .row.failed { border-color: rgba(251,113,133,.35); }
+    .row.done { border-color: rgba(52,211,153,.3); }
+    .row-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 5px; }
+    .row-head { display: flex; align-items: center; gap: 8px; }
+    .idx { color: var(--muted); font-size: 11.5px; font-variant-numeric: tabular-nums; }
+    .url { font-weight: 600; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .chip {
+      font-size: 10.5px; font-weight: 700; letter-spacing: .03em; text-transform: uppercase;
+      padding: 2px 7px; border-radius: 999px; border: 1px solid var(--border); color: var(--muted); flex: none;
+    }
+    .chip.done { color: var(--ok); border-color: rgba(52,211,153,.35); background: rgba(52,211,153,.1); }
+    .chip.failed { color: var(--err); border-color: rgba(251,113,133,.35); background: rgba(251,113,133,.1); }
+    .chip.active { color: var(--accent); border-color: rgba(56,189,248,.35); background: rgba(56,189,248,.1); }
+    .row-meta { color: var(--muted); font-size: 11.5px; word-break: break-word; }
+    .row-actions { display: flex; gap: 6px; }
+    .row-actions button { font-size: 11.5px; padding: 4px 9px; border-radius: 6px; }
+    .thumb {
+      width: 108px; height: 72px; object-fit: cover; border-radius: 6px;
+      border: 1px solid var(--border); background: #0f172a; flex: none;
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div class="brand">
+        <img src="icons/icon-dark48.png" alt="" />
+        <span>PageOps Screenshot</span>
+      </div>
+      <a id="settingsLink" href="#">Settings</a>
+    </header>
+
+    <h1>Batch capture</h1>
+    <p class="lead">Up to 20 URLs, 3 jobs at a time, HTTP 429 responses back off automatically. Results are kept on PageOps for 7 days.</p>
+
+    <section id="keyBanner" class="card warn-card" hidden>
+      <div class="warn-title">No API key — cloud captures need one</div>
+      <p>The free tier includes 500 screenshots per month.
+        <a id="registerLink" href="https://app.page-ops.com/register?utm_source=chrome-ext&amp;utm_medium=batch" target="_blank" rel="noreferrer">Create a free account →</a>
+        or add a key in Settings.</p>
+    </section>
+
+    <section class="card">
+      <h2>URLs <span id="urlCount" class="count">0/20</span></h2>
+      <textarea id="batchUrls" rows="7" spellcheck="false" placeholder="https://example.com/pricing&#10;https://example.com/blog&#10;example.com/about"></textarea>
+      <p class="hint">One URL per line. Missing schemes are prefixed with <code>https://</code>, duplicates are dropped, localhost and intranet hosts are skipped.</p>
+
+      <h2>Capture options</h2>
+      <div class="grid">
+        <label class="field"><span>waitUntil</span>
+          <select id="optWaitUntil">
+            <option value="domcontentloaded">domcontentloaded</option>
+            <option value="load">load</option>
+            <option value="networkidle">networkidle</option>
+            <option value="commit">commit</option>
+          </select>
+        </label>
+        <label class="field"><span>delayMs</span>
+          <input id="optDelayMs" type="number" min="0" step="100" placeholder="0" />
+        </label>
+        <label class="field"><span>viewport width</span>
+          <input id="optWidth" type="number" min="1" max="5000" placeholder="1440" />
+        </label>
+        <label class="field"><span>viewport height</span>
+          <input id="optHeight" type="number" min="1" max="5000" placeholder="900" />
+        </label>
+        <label class="field"><span>device</span>
+          <select id="optDevice">
+            <option value="">default</option>
+            <option value="desktop">desktop</option>
+            <option value="iphone">iphone</option>
+            <option value="ipad">ipad</option>
+            <option value="pixel">pixel</option>
+          </select>
+        </label>
+        <label class="field"><span>colorScheme</span>
+          <select id="optColorScheme">
+            <option value="">default</option>
+            <option value="light">light</option>
+            <option value="dark">dark</option>
+            <option value="no-preference">no-preference</option>
+          </select>
+        </label>
+      </div>
+      <div>
+        <label class="check"><input id="optFullPage" type="checkbox" checked /> fullPage</label>
+        <label class="check"><input id="optAutoScroll" type="checkbox" checked /> autoScroll</label>
+      </div>
+
+      <h2>Manual headers &amp; cookies <span class="count">optional</span></h2>
+      <div class="grid">
+        <label class="field wide"><span>Headers — JSON object</span>
+          <textarea id="optHeaders" rows="2" spellcheck="false" placeholder='{"Referer": "https://example.com"}'></textarea>
+        </label>
+        <label class="field wide"><span>Cookies — Cookie header text or JSON</span>
+          <textarea id="optCookies" rows="2" spellcheck="false" placeholder="session=abc123; theme=dark"></textarea>
+        </label>
+      </div>
+      <p class="hint">Sent only with the jobs started from this page and never stored — the activity log keeps them redacted.</p>
+
+      <div class="actions">
+        <button id="startBatch" class="primary" type="button">Start batch</button>
+        <button id="stopBatch" type="button" disabled>Stop</button>
+        <span id="formMsg" class="msg"></span>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="summary">
+        <h2>Results</h2>
+        <span id="summary" class="count">No batch running.</span>
+      </div>
+      <div id="results" class="results">
+        <div class="empty">Paste URLs above, adjust the options, then start the batch.</div>
+      </div>
+    </section>
+  </div>
+
+  <script src="api.js"></script>
+  <script src="batch.js"></script>
+</body>
+</html>
