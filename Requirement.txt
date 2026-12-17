@@ -68,3 +68,53 @@
   429 → 提示稍后重试；轮询超时（默认 60s）→ 提示可手动查 job
 - fullPage 场景提示可能耗时较长
 - 代码注释精简，目录结构清晰  
+
+---
+
+# v1.1 追加需求（2026-12-17 讨论结论）
+
+## 定位
+
+- 免费侧负责「装机理由」：本地视口截图 + 截图后的本地物料化。
+- 云端 API 负责「升级理由」：全页/元素、参数化截屏（设备、配色、等待策略）、批量、登录态、托管 URL。
+- 参考开源桌面工具（MIT）：https://github.com/PageOps-dev/pageops-screenshot-desktop-tool
+  只移植 posterGenerator / watermark / presets / 历史 / 控制台的算法与配置结构，
+  不引入 React / Electron / 构建步骤。
+
+## P0（全部本地、零新增权限）
+
+1. Export as 海报模板
+   - Instagram 1080×1350、Story 1080×1920、Facebook Ad 1200×628、X 1200×675、Trust Badge 800×800
+   - 配置：title / subtitle / brandText / accentColor / backgroundStyle(gradient|dark|solid)
+   - 手机边框、底部渐变蒙层、信息卡布局沿用桌面版行为
+   - 标题/副标题超长必须截断或折行，不得溢出画布
+   - 仅对本地截图可用（云端结果图跨域会 taint canvas，toBlob 会失败）
+2. 水印：文字、位置 5 档（右下/左下/右上/左上/居中）、透明度；作用于「下载 PNG」与模板导出
+3. 复制为代码：Data URL、`<img>` 标签、CSS `background-image`
+4. 下载文件命名：`域名-路径-时间.png`
+5. 出图全过程不得产生网络请求
+
+## P1
+
+- Capture presets：保存/复用截屏参数，最多 5 组，存 `chrome.storage.sync`，不得包含 API key
+- 本地历史：IndexedDB，最近 20 张，可回看、重下、重导出、一键清空
+- Activity log：记录本扩展 createJob/getJob 的状态码、耗时、jobId、错误码，可复制为 curl
+- PNG tEXt 元数据：URL / viewport / DPR / 时间戳
+
+## P2
+
+- 批量 URL：最多 20 个，并发 3，429 自动退避
+- 手动 Cookie / headers：文本粘贴 + JSON 解析，不得申请 `cookies` 权限
+
+## 明确不做
+
+- 滚动拼接全页、chrome.debugger / CDP 全页
+- 自动注入浏览器 cookie（需 `cookies` + 站点 host 权限）
+- 标注编辑器、上传/图床、遥测
+- 桌面版的原生 GUI 与并发 20 调度
+
+## 约束
+
+- 权限保持 `activeTab / scripting / storage / clipboardWrite` + `https://api.page-ops.com/*` 不变
+- 纯原生 JS，无三方库、无构建步骤
+- 复用 MIT 代码需在仓库中注明来源与许可
