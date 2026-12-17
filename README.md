@@ -153,7 +153,7 @@ are omitted so the server defaults apply.
 
 ## Release
 
-`git tag v1.1.0 && git push origin v1.1.0` runs `.github/workflows/release.yml`: it executes
+`git tag v1.0.0 && git push origin v1.0.0` runs `.github/workflows/release.yml`: it executes
 `node --check` on every script, zips the extension (excluding `.github/`, `docs/`, the source icon
 PNGs, markdown and `Requirement.txt`) and attaches the zip to the GitHub Release. Manual runs upload
 the same zip as a workflow artifact.
