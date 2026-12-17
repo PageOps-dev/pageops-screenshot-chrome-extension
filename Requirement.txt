@@ -1,0 +1,70 @@
+你是一名资深 Chrome 扩展（Manifest V3）工程师。请为我实现一个名为 "PageOps Screenshot" 的 Chrome 扩展。
+ 
+# 参考资料（先读完再动手）
+ 
+- API 参数文档：E:\workspaces\PageOps\docs\SCREENSHOT_API_V1_PARAMETERS.md
+- SDK/认证说明：E:\workspaces\PageOps\PageOps_SDKs\README.md
+- 若需更多细节，可浏览 https://app.page-ops.com 的 API 文档页面
+ 
+# 产品定位
+ 
+这是 PageOps Screenshot API 的获客入口扩展：本地免费功能吸引人安装，
+高级功能引导用户注册并填入 API key 调用云端 API。
+ 
+# 功能需求
+ 
+## 免费功能（无需登录，纯本地实现，不消耗后端配额）
+ 
+1. **Capture Visible Area**：点击扩展图标或 popup 按钮，截取当前标签页
+   可视区域（chrome.tabs.captureVisibleTab），生成 PNG，弹出预览并提供
+   "下载 PNG / 复制到剪贴板" 两个操作。
+2. 截图后显示分辨率（如 1440×900）和文件大小。
+ 
+## 高级功能（需要 API key，调用云端 API）
+ 
+3. **Capture Full Page** / **Capture CSS Element** / **Capture with Options**：
+   调用 PageOps API `POST https://api.page-ops.com/api/v1/screenshots`
+   （Authorization: Bearer <apiKey>），异步 job 模式，客户端轮询
+   `GET /api/v1/screenshots/{jobId}` 直到 completed，展示 result.url，
+   可复制 URL 或用 HTTP 下载图片保存。默认参数参照 API 文档
+   （fullPage、waitUntil、delayMs、viewport、device、colorScheme、
+   autoScroll 等常用项做成 options 表单，参数名必须与文档一致）。
+4. **API key 设置页**（options page）：
+   - 输入并保存 API key（chrome.storage.sync），masked 显示
+   - "Test connection" 按钮（GET /api/v1/webhook-endpoints 验证 401/200）
+   - 显眼的注册引导链接：
+     https://app.page-ops.com/register?utm_source=chrome-ext&utm_medium=options-page
+   - popup 里未配置 key 时显示引导文案和同一个链接
+     （utm_medium=popup）
+ 
+## UI
+ 
+- popup：三个入口按钮（Visible / Full Page / Element），底部状态栏显示
+  "API key 已配置"或"未配置 — 免费获取 API key →"
+- 简洁深色风格（#020617 背景、slate 文字），宽度 360px 左右
+- 所有面向用户的文案英文
+ 
+# 技术约束
+ 
+- Manifest V3，纯原生 JS（无框架、无构建步骤），目录即扩展：
+  manifest.json / popup.html+js / options.html+js / background
+  service worker / icons/（16/32/48/128）
+- 权限最小化：activeTab、scripting、storage、clipboardWrite；
+  host_permissions 仅 https://api.page-ops.com/*
+- 图标：先用简单的单色占位 SVG 转 PNG 或纯色 canvas 生成，后续替换
+- 不引入第三方库；fetch 直接调 API；不收集任何遥测数据
+- 隐私合规：扩展描述和数据使用声明中说明"本地截图不离开浏览器"
+ 
+# 输出
+ 
+- 完整可加载的扩展目录（chrome://extensions → Load unpacked 即可用）
+- 一个 README.md：安装步骤、权限说明、Chrome Web Store 上架清单
+  （图标、截图、隐私政策链接占位）
+- 对每个功能点标注哪些走本地、哪些走 API，以及 API 请求体示例
+ 
+# 质量要求
+ 
+- 错误处理：API 401 → 提示检查 key；402 → 提示额度用尽并给出升级链接；
+  429 → 提示稍后重试；轮询超时（默认 60s）→ 提示可手动查 job
+- fullPage 场景提示可能耗时较长
+- 代码注释精简，目录结构清晰  

@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>PageOps Screenshot — Result</title>
+  <style>
+    :root {
+      --bg: #020617;
+      --card: #0b1220;
+      --border: #1e293b;
+      --text: #e2e8f0;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --ok: #34d399;
+      --err: #fb7185;
+      --warn: #fbbf24;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: var(--bg);
+      color: var(--text);
+      font: 14px/1.5 "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
+    }
+    .wrap { max-width: 900px; margin: 0 auto; padding: 32px 24px 48px; }
+    .head { display: flex; align-items: center; gap: 10px; margin-bottom: 20px; }
+    .head img { width: 24px; height: 24px; border-radius: 6px; }
+    .head h1 { font-size: 15px; margin: 0; font-weight: 600; }
+    .sub {
+      margin: 2px 0 0; color: var(--muted); font-size: 12px;
+      max-width: 720px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    }
+    .card {
+      background: var(--card); border: 1px solid var(--border);
+      border-radius: 12px; padding: 18px 20px; display: flex; flex-direction: column; gap: 12px;
+    }
+    .card.error { border-color: rgba(251,113,133,.35); }
+    .row-center { display: flex; align-items: center; gap: 10px; color: var(--muted); }
+    .spinner {
+      width: 13px; height: 13px; flex: none; border-radius: 50%;
+      border: 2px solid #334155; border-top-color: var(--accent); animation: spin .8s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    h2 { font-size: 16px; margin: 0; }
+    p { margin: 0; color: var(--muted); font-size: 13px; }
+    .err-title { color: var(--err); font-weight: 600; font-size: 15px; }
+    .thumb {
+      width: 100%; max-height: 64vh; object-fit: contain;
+      background: #020617; border: 1px solid var(--border); border-radius: 8px;
+    }
+    .meta { color: var(--muted); font-size: 12px; }
+    .mono { font-family: ui-monospace, Consolas, monospace; color: #cbd5e1; }
+    .urlrow { display: flex; gap: 8px; }
+    .urlrow input {
+      flex: 1; min-width: 0; background: #020617; color: var(--text);
+      border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px;
+      font: 12px/1.4 ui-monospace, Consolas, monospace;
+    }
+    .urlrow input:focus { outline: none; border-color: #0ea5e9; }
+    .btnrow { display: flex; gap: 8px; flex-wrap: wrap; }
+    button {
+      font: inherit; cursor: pointer; border-radius: 8px; padding: 8px 14px;
+      border: 1px solid var(--border); background: transparent; color: var(--text);
+    }
+    button:hover { background: #0f172a; }
+    button.primary { background: #0ea5e9; border-color: #0ea5e9; color: #001018; font-weight: 600; }
+    button.primary:hover { background: var(--accent); }
+    button.link {
+      border-color: rgba(56,189,248,.45); color: var(--accent);
+      text-decoration: none; display: inline-block;
+    }
+    button:disabled { opacity: .5; cursor: default; }
+    .foot {
+      display: flex; justify-content: space-between; gap: 12px;
+      color: var(--muted); font-size: 12px; margin-top: 18px;
+    }
+    .foot a { color: var(--accent); text-decoration: none; }
+    .foot a:hover { text-decoration: underline; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="head">
+      <img src="icons/icon-dark48.png" alt="" />
+      <div>
+        <h1>PageOps Screenshot</h1>
+        <p id="context" class="sub"></p>
+      </div>
+    </div>
+
+    <section id="view"></section>
+
+    <div class="foot">
+      <span>Results are stored by PageOps for 7 days — download anything you want to keep.</span>
+      <a id="settingsLink" href="#">Settings</a>
+    </div>
+  </div>
+
+  <script src="api.js"></script>
+  <script src="result.js"></script>
+</body>
+</html>

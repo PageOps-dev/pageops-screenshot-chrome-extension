@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>PageOps Screenshot — Settings</title>
+  <style>
+    :root {
+      --bg: #020617;
+      --card: #0b1220;
+      --border: #1e293b;
+      --text: #e2e8f0;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --ok: #34d399;
+      --err: #fb7185;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: var(--bg);
+      color: var(--text);
+      font: 14px/1.55 "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
+    }
+    .wrap { max-width: 620px; margin: 0 auto; padding: 36px 24px 56px; }
+    .brand { display: flex; align-items: center; gap: 10px; margin-bottom: 22px; }
+    .brand img { width: 26px; height: 26px; border-radius: 6px; }
+    .brand span { font-weight: 600; }
+    h1 { font-size: 19px; margin: 0 0 6px; }
+    .lead { color: var(--muted); margin: 0 0 22px; font-size: 13px; }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 18px 20px;
+      margin-bottom: 16px;
+    }
+    h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 0 0 12px; }
+    label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 6px; }
+    .row { display: flex; gap: 8px; }
+    input[type="password"], input[type="text"] {
+      flex: 1;
+      min-width: 0;
+      background: #020617;
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 9px 11px;
+      font: 13px/1.4 ui-monospace, Consolas, monospace;
+    }
+    input:focus { outline: none; border-color: #0ea5e9; }
+    button {
+      font: inherit;
+      cursor: pointer;
+      border-radius: 8px;
+      padding: 9px 14px;
+      border: 1px solid var(--border);
+      background: transparent;
+      color: var(--text);
+      white-space: nowrap;
+    }
+    button:hover { background: #0f172a; }
+    button.primary { background: #0ea5e9; border-color: #0ea5e9; color: #001018; font-weight: 600; }
+    button.primary:hover { background: var(--accent); }
+    .meta-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 12px; font-size: 12px; color: var(--muted); flex-wrap: wrap; }
+    .masked { font-family: ui-monospace, Consolas, monospace; color: var(--text); }
+    .feedback { font-size: 12.5px; margin-top: 10px; min-height: 18px; }
+    .feedback.ok { color: var(--ok); }
+    .feedback.err { color: var(--err); }
+    .cta {
+      display: block;
+      background: rgba(56,189,248,.08);
+      border: 1px solid rgba(56,189,248,.35);
+      border-radius: 12px;
+      padding: 16px 20px;
+      margin-bottom: 16px;
+    }
+    .cta h2 { color: var(--text); text-transform: none; letter-spacing: 0; font-size: 14px; margin-bottom: 6px; }
+    .cta p { margin: 0 0 12px; color: var(--muted); font-size: 13px; }
+    .cta a {
+      display: inline-block;
+      background: #0ea5e9;
+      color: #001018;
+      font-weight: 600;
+      text-decoration: none;
+      border-radius: 8px;
+      padding: 9px 16px;
+    }
+    .cta a:hover { background: var(--accent); }
+    .notes { color: var(--muted); font-size: 12.5px; }
+    .notes ul { margin: 8px 0 0; padding-left: 18px; }
+    .notes li { margin-bottom: 4px; }
+    code { font-family: ui-monospace, Consolas, monospace; color: #cbd5e1; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="brand">
+      <img src="icons/icon-dark48.png" alt="" />
+      <span>PageOps Screenshot</span>
+    </div>
+
+    <h1>Settings</h1>
+    <p class="lead">The API key is only used for full-page and element captures. Visible-area screenshots stay local.</p>
+
+    <section class="card">
+      <h2>API key</h2>
+      <label for="apiKey">PageOps API key</label>
+      <div class="row">
+        <input id="apiKey" type="password" placeholder="po_live_..." autocomplete="off" spellcheck="false" />
+        <button id="toggleReveal" type="button">Show</button>
+        <button id="saveKey" class="primary" type="button">Save</button>
+      </div>
+      <div class="meta-row">
+        <span>Stored in <code>chrome.storage.sync</code> · <span id="maskedKey" class="masked">not set</span></span>
+        <button id="testConnection" type="button">Test connection</button>
+      </div>
+      <div id="feedback" class="feedback"></div>
+    </section>
+
+    <section class="cta">
+      <h2>No API key yet?</h2>
+      <p>The free tier includes 500 screenshots per month — no credit card required.</p>
+      <a id="registerLink" href="https://app.page-ops.com/register?utm_source=chrome-ext&amp;utm_medium=options-page" target="_blank" rel="noreferrer">Create a free account →</a>
+    </section>
+
+    <section class="card notes">
+      <h2>Privacy</h2>
+      <ul>
+        <li>Visible-area screenshots are captured in your browser and never uploaded.</li>
+        <li>Only when you trigger a full-page or element capture does the page URL and your options get sent to <code>api.page-ops.com</code>, together with your API key.</li>
+        <li>No telemetry, no analytics, no third-party scripts.</li>
+      </ul>
+    </section>
+  </div>
+
+  <script src="api.js"></script>
+  <script src="options.js"></script>
+</body>
+</html>

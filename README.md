@@ -1,0 +1,149 @@
+# PageOps Screenshot (Chrome Extension)
+
+A Manifest V3 extension that makes the **PageOps Screenshot API** discoverable: the visible-area
+capture is free and fully local, while full-page and element captures run on the cloud API with your
+own API key.
+
+- Pure vanilla JS, no build step, no third-party libraries, no telemetry.
+- All user-facing copy is English, dark UI (`#020617` background, slate text), popup width 360px.
+
+## Install
+
+1. Open `chrome://extensions`.
+2. Enable **Developer mode** (top-right).
+3. Click **Load unpacked** and select this folder (`PageOpsChromeExtension`).
+4. Pin the extension, open any `http(s)` page, click the toolbar icon.
+
+No key is needed for the free features. For cloud captures open **Settings** (gear icon in the popup)
+and paste your API key — get one at
+[app.page-ops.com/register](https://app.page-ops.com/register?utm_source=chrome-ext&utm_medium=options-page).
+
+## Files
+
+```
+manifest.json      MV3 manifest
+background.js      Service worker: API calls, error mapping, element-picker injection
+api.js             Shared constants/helpers (URLs, error mapping, clipboard, downloads)
+popup.html/js      Three entry points + capture options form + status bar
+options.html/js    API key storage (masked), Test connection, register CTA
+result.html/js     Job polling (60s timeout), result URL, copy/download/open
+icons/             icon16|32|48|128 (pageops.png) and icon-dark16|32|48|128 (pageops.dark.png)
+```
+
+## Feature → local vs API
+
+| Feature | Where it runs | Notes |
+|---|---|---|
+| **Capture Visible Area** | **Local** (`chrome.tabs.captureVisibleTab`) | Opening the toolbar icon captures right away (http(s) pages only); the **Visible** button re-captures. PNG preview + resolution + file size; Download PNG / Copy to clipboard. Nothing is uploaded, no quota consumed. |
+| **Full page** | **Cloud API** `POST /api/v1/screenshots` (`fullPage: true`) | Async job, popup opens a result tab that polls `GET /api/v1/screenshots/{jobId}`. Can take a while on long pages. |
+| **Element** | **Cloud API** (`selector` + `fullPage: false`) | Injects a picker overlay into the page; on click it resolves a CSS selector and starts the job. Result opens in a tab. |
+| **Options form** (waitUntil, delayMs, viewport, device, colorScheme, autoScroll, fullPage) | **Cloud API** request body | Field names follow the public API docs. |
+| **API key settings** | Local storage + `GET /api/v1/webhook-endpoints` (401/200 check) | Key kept in `chrome.storage.sync`. |
+| **Status bar** | Local | “API key configured” / “No API key — Get one free →”. |
+
+### Local capture details
+
+- Resolution shown as `1440 × 900`, size shown from the PNG data URL byte length.
+- `chrome://` pages, the Chrome Web Store and PDF viewer cannot be captured by Chrome itself; the
+  popup surfaces that as an error message.
+
+### Cloud capture flow
+
+1. Popup sends `createJob` to the service worker.
+2. Worker calls `POST https://api.page-ops.com/api/v1/screenshots` with
+   `Authorization: Bearer <apiKey>` and returns `jobId`.
+3. `result.html` polls `GET /api/v1/screenshots/{jobId}` every 1.5s.
+4. `completed` → thumbnail, result URL, **Copy URL**, **Download image**, **Open in new tab**.
+   `truncated` / `maxHeight` (Free plan caps full-page height at 10000px) are shown when present.
+
+The cloud browser fetches the URL anonymously: your cookies and session are not forwarded, so
+logged-in pages render as a signed-out visitor. Pass `headers` / `cookies` in the request body if a
+protected page must be captured.
+
+## API request body examples
+
+Full page, defaults from the popup form:
+
+```json
+{
+  "url": "https://example.com/",
+  "fullPage": true,
+  "autoScroll": true,
+  "waitUntil": "domcontentloaded",
+  "delayMs": 500,
+  "viewport": { "width": 1440, "height": 900 },
+  "device": "desktop",
+  "colorScheme": "light"
+}
+```
+
+Element capture (picker output):
+
+```json
+{
+  "url": "https://example.com/pricing",
+  "selector": "#pricing > div:nth-of-type(2)",
+  "fullPage": false,
+  "autoScroll": true,
+  "waitUntil": "networkidle"
+}
+```
+
+Only options you actually fill in are sent; empty `viewport`, `device`, `colorScheme` and `delayMs`
+are omitted so the server defaults apply.
+
+## Permissions
+
+| Permission | Why |
+|---|---|
+| `activeTab` | Capture the current tab and inject the element picker only after you click the extension. No broad host access. |
+| `scripting` | Inject the element-picker overlay (`chrome.scripting.executeScript`). |
+| `storage` | `chrome.storage.sync` for the API key, `chrome.storage.session` for pending picker options. |
+| `clipboardWrite` | PNG / URL copy buttons. |
+| `host_permissions: https://api.page-ops.com/*` | Only the screenshot API is reachable; no other hosts are granted. |
+
+## Error handling
+
+| Condition | Message shown |
+|---|---|
+| 401 | “API key rejected — check the key in Settings.” + Open settings |
+| 402 | “Monthly quota exceeded” + Upgrade plan link |
+| 429 | “Rate limited by PageOps. Try again in a moment.” |
+| 400 | Server-provided detail (invalid parameters) |
+| Poll > 60s | “Still processing”, job ID copy + **Check again** |
+| Job `failed` / `expired` | Server error message / 7-day retention notice |
+| Target is localhost / intranet (`*.local`, `10.*`, `192.168.*`, …) | Blocked before a job is created: “Only reachable on your machine” + use the local Visible capture |
+| Job fails with `ERR_NAME_NOT_RESOLVED` etc. | “Page not reachable from the cloud” — the cloud browser cannot resolve local/intranet hosts |
+
+## Privacy
+
+- Visible-area screenshots are produced in the browser and never uploaded.
+- Cloud captures send the page URL (and the options you set) to `api.page-ops.com` with your key.
+- No analytics, no telemetry, no remote code, no third-party scripts.
+
+## Chrome Web Store checklist
+
+- [ ] **Package**: zip this folder (no `node_modules`, no build step).
+- [ ] **Icons**: `icons/icon16|32|48|128.png` are generated from `icons/pageops.png` (trimmed to the mark,
+      optically padded, 92–94% fill) and are used by the manifest, toolbar and store listing.
+      `icons/icon-dark16|32|48|128.png` come from `icons/pageops.dark.png` (brighter variant) and are
+      used only in the dark in-extension headers. The two 256px source files can be left out of the zip.
+- [ ] **Store listing screenshots**: 1280×800 or 640×400 PNG/JPEG.
+      Suggested shots: popup with the three entries, popped-out options form, result page with a
+      full-page capture, settings page with the masked key.
+- [ ] **Small promo tile** 440×280 and **marquee** 1400×560 (optional).
+- [ ] **Privacy policy URL**: `<PRIVACY_POLICY_URL>` (placeholder — must state that local captures
+      never leave the browser and cloud captures go to `api.page-ops.com`).
+- [ ] **Data usage disclosure**: “Screenshots (visible area) are processed locally; page URLs are sent
+      to PageOps only when the user runs a cloud capture.” No data sold, no ads.
+- [ ] **Single purpose**: “Capture screenshots of web pages.”
+- [ ] **Permission justification**: `activeTab`, `scripting`, `storage`, `clipboardWrite`,
+      `https://api.page-ops.com/*` — see the table above.
+- [ ] **Support / homepage URL**: `https://app.page-ops.com`.
+- [ ] **Test instructions for reviewers**: free capture needs no key; cloud capture requires a key,
+      so describe the 401/402/429 paths and the async job flow.
+
+## Reference
+
+API parameters follow the public documentation at
+`https://app.page-ops.com/en-US/docs/screenshot-api-v1` (create screenshot, get status, error codes).
