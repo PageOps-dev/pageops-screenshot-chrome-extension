@@ -188,6 +188,20 @@ async function send(msg) {
   }
 }
 
+// chrome.tabs.captureVisibleTab 有每秒 2 次的上限：失败时短暂退避重试
+async function captureVisibleWithRetry(tab) {
+  let lastError = null;
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    try {
+      return await chrome.tabs.captureVisibleTab(tab.windowId, { format: 'png' });
+    } catch (err) {
+      lastError = err;
+      await new Promise((resolve) => setTimeout(resolve, 400 + attempt * 500));
+    }
+  }
+  throw lastError || new Error('Could not capture this tab.');
+}
+
 // ---------- 免费：可视区截图（纯本地） ----------
 async function captureVisibleArea() {
   clearOutput();
@@ -196,7 +210,7 @@ async function captureVisibleArea() {
   showProgress('Capturing visible area…');
   try {
     const tab = await currentTab();
-    const dataUrl = await chrome.tabs.captureVisibleTab(tab.windowId, { format: 'png' });
+    const dataUrl = await captureVisibleWithRetry(tab);
     const size = await imageSize(dataUrl);
     const metrics = await pageMetrics(tab && tab.id);
     lastCapture = {
@@ -212,8 +226,13 @@ async function captureVisibleArea() {
     };
     renderLocalResult(lastCapture);
     els.exportPanel.classList.remove('hidden');
-    await PageOpsHistory.add(lastCapture);
-    await renderHistory();
+    // 历史写入失败不能把已经截好的图替换成错误卡片
+    try {
+      await PageOpsHistory.add(lastCapture);
+      await renderHistory();
+    } catch {
+      // 忽略历史写入错误
+    }
   } catch (err) {
     showMessageCard({
       title: 'Capture failed',
@@ -356,8 +375,12 @@ async function captureLocalFullPage() {
     lastCapture = capture;
     renderLocalResult(capture);
     els.exportPanel.classList.remove('hidden');
-    await PageOpsHistory.add(capture);
-    await renderHistory();
+    try {
+      await PageOpsHistory.add(capture);
+      await renderHistory();
+    } catch {
+      // 历史写入失败不影响本次截图结果
+    }
   } catch (err) {
     if (err && err.code === 'cancelled') {
       showMessageCard({ title: 'Capture cancelled', message: 'The page was restored to where it was.' });
