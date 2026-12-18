@@ -100,8 +100,30 @@ async function renderStatus() {
 }
 
 async function currentTab() {
-  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-  return tab;
+  // 有些 Chrome 版本在 popup 里用 currentWindow 会拿到意外窗口，先取普通窗口里的活动标签页
+  let tabs = [];
+  try {
+    tabs = await chrome.tabs.query({ active: true, windowType: 'normal' });
+  } catch {
+    tabs = [];
+  }
+  if (!tabs.length) {
+    try {
+      tabs = await chrome.tabs.query({ active: true, currentWindow: true });
+    } catch {
+      tabs = [];
+    }
+  }
+  if (!tabs.length) return null;
+  if (tabs.length === 1) return tabs[0];
+  try {
+    const win = await chrome.windows.getLastFocused({ windowTypes: ['normal'] });
+    const match = tabs.find((tab) => tab.windowId === win.id);
+    if (match) return match;
+  } catch {
+    // 拿不到焦点窗口时退回第一个
+  }
+  return tabs[0];
 }
 
 // 本地/内网地址：云端浏览器无法解析，直接引导用本地可视区截图
@@ -210,6 +232,10 @@ async function captureVisibleArea() {
   showProgress('Capturing visible area…');
   try {
     const tab = await currentTab();
+    if (!tab || tab.id == null) {
+      showMessageCard({ title: 'No active tab', message: 'Open a normal web page, then click the extension again.' });
+      return;
+    }
     const dataUrl = await captureVisibleWithRetry(tab);
     const size = await imageSize(dataUrl);
     const metrics = await pageMetrics(tab && tab.id);
