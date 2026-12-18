@@ -66,6 +66,10 @@ async function init() {
   $('copyImgTag').addEventListener('click', (event) => copyAs('img', event.currentTarget));
   $('copyCss').addEventListener('click', (event) => copyAs('css', event.currentTarget));
 
+  // 更重的本地编辑 / 自动化：引导到桌面版与 n8n 节点
+  $('desktopLink').href = PageOps.DESKTOP_URL;
+  $('n8nLink').href = PageOps.N8N_URL;
+
   els.savePreset.addEventListener('click', savePreset);
   els.deletePreset.addEventListener('click', deletePreset);
   els.presetSelect.addEventListener('change', applySelectedPreset);

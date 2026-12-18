@@ -193,10 +193,11 @@
         <h2>Results</h2>
         <div class="summary-actions">
           <span id="summary" class="count">No batch running.</span>
-          <button id="downloadAll" type="button" disabled>Download all</button>
+          <button id="downloadAll" type="button" disabled title="Saves every completed PNG to Chrome's default download folder">Download all</button>
           <button id="clearResults" type="button" disabled>Clear results</button>
         </div>
       </div>
+      <p id="downloadHint" class="hint">Downloads are saved to Chrome's default download folder (or the location you picked in Chrome).</p>
       <div id="results" class="results">
         <div class="empty">Paste URLs above, adjust the options, then start the batch.</div>
       </div>

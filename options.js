@@ -16,6 +16,8 @@ const clearLog = $('clearLog');
 let logEntries = [];
 
 registerLink.href = PageOps.REGISTER_URL_OPTIONS;
+$('desktopLink').href = PageOps.DESKTOP_URL;
+$('n8nLink').href = PageOps.N8N_URL;
 
 init();
 

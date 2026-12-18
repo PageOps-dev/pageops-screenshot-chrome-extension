@@ -148,6 +148,12 @@
       resize: vertical;
     }
     .field textarea:focus { outline: none; border-color: #0ea5e9; }
+    .upsell {
+      border-top: 1px solid var(--border); margin-top: 4px; padding-top: 8px;
+      color: var(--muted); font-size: 11px; line-height: 1.55;
+    }
+    .upsell a { color: var(--accent); text-decoration: none; }
+    .upsell a:hover { text-decoration: underline; }
   </style>
 </head>
 <body>
@@ -303,6 +309,11 @@
         <button id="copyDataUrl" class="mini">Copy data URL</button>
         <button id="copyImgTag" class="mini">Copy img tag</button>
         <button id="copyCss" class="mini">Copy CSS</button>
+      </div>
+      <div class="upsell">
+        Need batch edits or scheduled runs?
+        <a id="desktopLink" href="#" target="_blank" rel="noreferrer">Desktop app</a> ·
+        <a id="n8nLink" href="#" target="_blank" rel="noreferrer">n8n node</a>
       </div>
     </details>
 

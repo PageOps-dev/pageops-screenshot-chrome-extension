@@ -19,6 +19,7 @@ const els = {
   formMsg: $('formMsg'),
   summary: $('summary'),
   results: $('results'),
+  downloadHint: $('downloadHint'),
   downloadAll: $('downloadAll'),
   clearResults: $('clearResults'),
   keyBanner: $('keyBanner'),
@@ -466,7 +467,7 @@ function rowHtml(item, index) {
   const actions = item.status === 'done' && item.resultUrl
     ? `<div class="row-actions">
         <button data-act="copy" data-index="${index}" type="button">Copy URL</button>
-        <button data-act="download" data-index="${index}" type="button">Download</button>
+        <button data-act="download" data-index="${index}" type="button" title="Saves to Chrome's default download folder">Download</button>
         <button data-act="open" data-index="${index}" type="button">Open</button>
       </div>`
     : '';
@@ -548,6 +549,9 @@ async function downloadAll() {
   }
 
   els.downloadAll.textContent = `Saved ${saved}/${done.length}`;
+  els.downloadHint.textContent = saved === done.length
+    ? `Saved ${saved} file${saved === 1 ? '' : 's'} to Chrome's default download folder.`
+    : `Saved ${saved}/${done.length} — the rest could not be fetched, use Open per row.`;
   setTimeout(() => {
     els.downloadAll.textContent = label;
     updateSummary();
@@ -590,7 +594,12 @@ async function onRowAction(event) {
     btn.disabled = true;
     const outcome = await PageOps.saveRemoteImage(item.resultUrl, PageOps.fileNameFor(item.url, 'screenshot'));
     btn.disabled = false;
-    if (outcome === 'saved') flash(btn, 'Saved');
+    if (outcome === 'saved') {
+      els.downloadHint.textContent = "Saved to Chrome's default download folder.";
+      flash(btn, 'Saved');
+    } else {
+      els.downloadHint.textContent = 'Could not fetch the file directly — opened it in a new tab; save it from there.';
+    }
   }
 }
 

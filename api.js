@@ -4,6 +4,8 @@ const PageOps = {
   REGISTER_URL: 'https://app.page-ops.com/register?utm_source=chrome-ext&utm_medium=popup',
   REGISTER_URL_OPTIONS: 'https://app.page-ops.com/register?utm_source=chrome-ext&utm_medium=options-page',
   UPGRADE_URL: 'https://app.page-ops.com/en-US/pricing?utm_source=chrome-ext&utm_medium=quota',
+  DESKTOP_URL: 'https://github.com/PageOps-dev/pageops-screenshot-desktop-tool?utm_source=chrome-ext&utm_medium=popup&utm_campaign=desktop',
+  N8N_URL: 'https://github.com/PageOps-dev/n8n-nodes-pageops?utm_source=chrome-ext&utm_medium=popup&utm_campaign=n8n',
 
   // HTTP 状态码 -> 统一的用户可读错误
   errorFor(status, body) {

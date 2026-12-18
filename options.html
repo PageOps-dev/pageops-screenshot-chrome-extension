@@ -87,6 +87,12 @@
       padding: 9px 16px;
     }
     .cta a:hover { background: var(--accent); }
+    .cta .more { margin: 12px 0 0; color: var(--muted); font-size: 12.5px; }
+    .cta .more a {
+      background: none; border: none; padding: 0; color: var(--accent);
+      font-weight: 400; border-radius: 0;
+    }
+    .cta .more a:hover { background: none; text-decoration: underline; }
     .notes { color: var(--muted); font-size: 12.5px; }
     .notes ul { margin: 8px 0 0; padding-left: 18px; }
     .notes li { margin-bottom: 4px; }
@@ -145,6 +151,10 @@
       <h2>No API key yet?</h2>
       <p>The free tier includes 500 screenshots per month — no credit card required.</p>
       <a id="registerLink" href="https://app.page-ops.com/register?utm_source=chrome-ext&amp;utm_medium=options-page" target="_blank" rel="noreferrer">Create a free account →</a>
+      <p class="more">Need batch editing or automation?
+        <a id="desktopLink" href="#" target="_blank" rel="noreferrer">Desktop app</a> ·
+        <a id="n8nLink" href="#" target="_blank" rel="noreferrer">n8n node</a>
+      </p>
     </section>
 
     <section class="card notes">
