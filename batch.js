@@ -53,10 +53,12 @@ let persistTimer = null;
 init();
 
 async function init() {
-  $('settingsLink').addEventListener('click', (event) => {
+  const openSettings = (event) => {
     event.preventDefault();
     chrome.runtime.openOptionsPage();
-  });
+  };
+  $('settingsLink').addEventListener('click', openSettings);
+  $('bannerSettings').addEventListener('click', openSettings);
   els.startBatch.addEventListener('click', startBatch);
   els.stopBatch.addEventListener('click', stopBatch);
   els.downloadAll.addEventListener('click', downloadAll);
