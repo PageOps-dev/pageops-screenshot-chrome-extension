@@ -3,6 +3,9 @@ const $ = (id) => document.getElementById(id);
 
 const els = {
   openSettings: $('openSettings'),
+  progressBar: $('progressBar'),
+  progressText: $('progressText'),
+  progressCancel: $('progressCancel'),
   captureVisible: $('captureVisible'),
   captureFullPageLocal: $('captureFullPageLocal'),
   captureElementLocal: $('captureElementLocal'),
@@ -163,25 +166,27 @@ function clearOutput() {
   els.exportPanel.classList.add('hidden');
 }
 
-// 进度卡片：本地整页截图可取消（popup 关闭时会由页面内的看门狗还原页面）
+// 进度显示在顶栏下方的常驻条里，用户不用滚到底部才能看到
 function showProgress(label, cancellable = false) {
-  els.output.className = 'output';
-  els.output.innerHTML = `
-    <div class="card progress">
-      <span class="spinner"></span>
-      <span id="progressLabel">${PageOps.escapeHtml(label)}</span>
-      ${cancellable ? '<button id="cancelCapture" class="mini" type="button" style="flex:0 0 auto">Cancel</button>' : ''}
-    </div>`;
-  if (cancellable) {
-    $('cancelCapture').addEventListener('click', () => {
-      captureAbort = true;
-    });
-  }
+  els.progressBar.classList.remove('hidden');
+  els.progressText.textContent = label;
+  els.progressCancel.classList.toggle('hidden', !cancellable);
+  els.progressCancel.onclick = cancellable
+    ? () => {
+        captureAbort = true;
+      }
+    : null;
 }
 
 function updateProgress(label) {
-  const el = $('progressLabel');
-  if (el) el.textContent = label;
+  if (!els.progressBar.classList.contains('hidden')) els.progressText.textContent = label;
+}
+
+function hideProgress() {
+  els.progressBar.classList.add('hidden');
+  els.progressText.textContent = '';
+  els.progressCancel.classList.add('hidden');
+  els.progressCancel.onclick = null;
 }
 
 function collectOptions(fullPageFlag) {
@@ -306,6 +311,7 @@ function sourceLabel(capture) {
 }
 
 function renderLocalResult(capture) {
+  hideProgress();
   const { dataUrl, width, height, dpr } = capture;
   const dprLabel = dpr && dpr !== 1 ? ` · ${Number(dpr.toFixed(2))}× DPR` : '';
   const truncated = capture.truncated ? ' · truncated at 30,000px' : '';
@@ -734,6 +740,7 @@ async function captureCloudFullPage() {
     showFailure(created);
     return;
   }
+  hideProgress();
   await PageOps.openResultTab({ jobId: created.jobId, url: tab.url });
 }
 
@@ -816,6 +823,7 @@ function showFailure(res) {
 }
 
 function showMessageCard({ title, message, actions = [] }) {
+  hideProgress();
   const buttons = actions
     .map((action, index) => `<button class="${action.primary ? 'primary' : 'ghost'}" data-i="${index}">${PageOps.escapeHtml(action.label)}</button>`)
     .join('');
