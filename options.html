@@ -114,7 +114,7 @@
     </div>
 
     <h1>Settings</h1>
-    <p class="lead">The API key is only used for full-page and element captures. Visible-area screenshots stay local.</p>
+    <p class="lead">The API key is only used for cloud captures — full page, element and batch — and the connection test. Visible-area screenshots stay local.</p>
 
     <section class="card">
       <h2>API key</h2>
@@ -151,7 +151,7 @@
       <h2>Privacy</h2>
       <ul>
         <li>Visible-area screenshots are captured in your browser and never uploaded.</li>
-        <li>Only when you trigger a full-page or element capture does the page URL and your options get sent to <code>api.page-ops.com</code>, together with your API key.</li>
+        <li>Only when you start a cloud capture — full page, element or batch — are the page URL and your options sent to <code>api.page-ops.com</code>, together with your API key. Polling a job sends its job ID, and Test connection sends just the key.</li>
         <li>Capture history (last 20) lives in IndexedDB and the activity log in <code>chrome.storage.local</code> — both stay in your browser profile.</li>
         <li>No telemetry, no analytics, no third-party scripts. Full policy: <a href="https://github.com/PageOps-dev/pageops-screenshot-chrome-extension/blob/main/docs/privacy.html" target="_blank" rel="noreferrer">privacy policy</a>.</li>
       </ul>

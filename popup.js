@@ -718,7 +718,7 @@ function showFailure(res) {
     case 'no_key':
       return showMessageCard({
         title: 'API key required',
-        message: 'Full-page and element captures run on the PageOps API — the free tier includes 500 screenshots per month.',
+        message: 'Cloud captures (full page, element, batch) run on the PageOps API — the free tier includes 500 screenshots per month.',
         actions: [
           { label: 'Get a free API key →', href: PageOps.REGISTER_URL, primary: true },
           { label: 'Open settings', action: 'settings' },

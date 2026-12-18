@@ -62,14 +62,16 @@
     </header>
 
     <h1>Privacy Policy</h1>
-    <p class="updated">Chrome extension · Last updated 2026-12-17</p>
+    <p class="updated">Chrome extension · Last updated 2026-12-18</p>
 
     <div class="card">
       <ul>
         <li><strong>Visible-area screenshots never leave your browser.</strong> They are captured by
             Chrome on your machine and are not uploaded anywhere.</li>
-        <li><strong>Page URLs go to PageOps only when you start a cloud capture</strong> (full page or
-            element), together with your API key and the options you selected.</li>
+        <li><strong>Page URLs go to PageOps only when you start a cloud capture</strong> — full page,
+            element, or batch (one job per URL) — together with your API key and the options you
+            selected. Polling one of those jobs sends only its job ID; Test connection sends only your
+            key.</li>
         <li><strong>No analytics, no telemetry, no ads, no remote code.</strong></li>
       </ul>
     </div>
@@ -89,8 +91,16 @@
           <td>Page URL and capture options (<code>fullPage</code>, <code>waitUntil</code>,
               <code>delayMs</code>, <code>viewport</code>, <code>device</code>,
               <code>colorScheme</code>, <code>autoScroll</code>, <code>selector</code>)</td>
-          <td><code>https://api.page-ops.com</code>, only on a cloud capture you trigger</td>
-          <td>Runs the screenshot job on the PageOps cloud browser (one job per URL in a batch)</td>
+          <td><code>https://api.page-ops.com</code>, only for the cloud capture you start</td>
+          <td>Runs the screenshot job on the PageOps cloud browser — full page, element or batch
+              (one job per URL)</td>
+        </tr>
+        <tr>
+          <td>Job status (<code>GET /screenshots/{jobId}</code>) and connection test
+              (<code>GET /webhook-endpoints</code>)</td>
+          <td><code>https://api.page-ops.com</code></td>
+          <td>Polls a job you started until it finishes / verifies the key; carries the job ID and
+              your API key only — never page content or screenshots</td>
         </tr>
         <tr>
           <td>Manual headers / cookies, only if you paste them</td>

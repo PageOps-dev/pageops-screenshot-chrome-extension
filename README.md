@@ -78,7 +78,8 @@ LICENSE            MIT
 - The API key is never copied into presets, the activity log or PNG metadata.
 - Manual headers/cookies entered in the popup or the batch page are kept in the form fields only:
   they are never written to storage, and the activity log records them as `[redacted]`.
-- Nothing in this table leaves the browser; only cloud captures contact `api.page-ops.com`.
+- Nothing in this table leaves the browser; only cloud captures — plus their job-status polling and
+  the connection test — contact `api.page-ops.com`.
 
 ### Cloud capture flow
 
@@ -168,7 +169,8 @@ target page's host, as documented by the API.
 ## Privacy
 
 - Visible-area screenshots are produced in the browser and never uploaded.
-- Cloud captures send the page URL (and the options you set) to `api.page-ops.com` with your key.
+- Cloud captures — full page, element and batch — send the page URL and options to
+  `api.page-ops.com` with your key. Job polling sends the job ID; Test connection sends only the key.
 - No analytics, no telemetry, no remote code, no third-party scripts.
 - Local storage: last 20 captures in IndexedDB, last 50 API calls and up to 5 presets in Chrome storage.
 - Full policy: [docs/privacy.html](docs/privacy.html) · [PRIVACY.md](PRIVACY.md).

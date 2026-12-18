@@ -1,6 +1,6 @@
 # Privacy Policy — PageOps Screenshot (Chrome Extension)
 
-Last updated: 2026-12-17
+Last updated: 2026-12-18
 
 This policy covers the PageOps Screenshot Chrome extension. The same text is published at
 `docs/privacy.html` (the URL to use in the Chrome Web Store listing).
@@ -8,7 +8,9 @@ This policy covers the PageOps Screenshot Chrome extension. The same text is pub
 ## Summary
 
 - Visible-area screenshots are captured **inside your browser** and are **never uploaded**.
-- Page URLs are sent to PageOps only when **you** start a full-page or element capture.
+- Page URLs and capture options are sent to PageOps only when **you** start a cloud capture — full
+  page, element, or batch (one job per URL). Polling one of those jobs sends only its job ID, and
+  **Test connection** sends only your API key.
 - No analytics, no telemetry, no ads, no remote code, no third-party scripts.
 
 ## What the extension processes
@@ -16,7 +18,8 @@ This policy covers the PageOps Screenshot Chrome extension. The same text is pub
 | Data | Where it goes | Why |
 |---|---|---|
 | Visible-area screenshot (PNG) | Stays on your device | Free capture, preview, download, clipboard, poster/watermark export |
-| Page URL and capture options (`fullPage`, `waitUntil`, `delayMs`, `viewport`, `device`, `colorScheme`, `autoScroll`, `selector`) | `https://api.page-ops.com` only when you trigger a cloud capture | Runs the screenshot job on the PageOps cloud browser (one job per URL in a batch) |
+| Page URL and capture options (`fullPage`, `waitUntil`, `delayMs`, `viewport`, `device`, `colorScheme`, `autoScroll`, `selector`) | `https://api.page-ops.com` — only for the cloud capture you start (full page, element or batch) | Runs the screenshot job on the PageOps cloud browser (one job per URL in a batch) |
+| Job status (`GET /screenshots/{jobId}`) and connection test (`GET /webhook-endpoints`) | `https://api.page-ops.com` | Polls a job you started until it finishes / verifies the key; carries the job ID and your API key only — never page content or screenshots |
 | Manual headers / cookies, only if you paste them | `https://api.page-ops.com`, only with the capture or batch you start | Capture pages that need a target-site token or session; never written to storage, redacted in the activity log |
 | API key | `chrome.storage.sync` (your Chrome profile) | Authenticates requests to the PageOps API |
 | Capture history (last 20 PNGs) | IndexedDB in your browser profile | Lets you re-open, re-download and re-export recent captures |
