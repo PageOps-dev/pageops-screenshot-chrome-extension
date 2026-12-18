@@ -92,7 +92,9 @@
   }
 
   function scroll(data) {
-    const y = data && Number.isFinite(data.y) ? data.y : 0;
+    const y = typeof data === 'number'
+      ? data
+      : (data && Number.isFinite(data.y) ? data.y : 0);
     window.scrollTo(0, Math.max(0, Math.round(y)));
     state.lastPing = Date.now();
     return {

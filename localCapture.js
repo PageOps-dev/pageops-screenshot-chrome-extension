@@ -146,10 +146,10 @@ const PageOpsLocalCapture = (() => {
     const step = Math.max(200, Math.round(innerHeight * 0.85));
     for (let y = step, guard = 0; y < totalCss && guard < 40; y += step, guard += 1) {
       if (shouldAbort && shouldAbort()) throw abortError();
-      await helper(tabId, 'scrollTo', y);
+      await helper(tabId, 'scrollTo', { y });
       await sleep(70);
     }
-    await helper(tabId, 'scrollTo', 0);
+    await helper(tabId, 'scrollTo', { y: 0 });
     await sleep(FRAME_SETTLE);
 
     const positions = [];
@@ -161,13 +161,19 @@ const PageOpsLocalCapture = (() => {
     const frames = [];
     for (let i = 0; i < positions.length; i += 1) {
       if (shouldAbort && shouldAbort()) throw abortError();
-      const state = await helper(tabId, 'scrollTo', positions[i]);
+      const state = await helper(tabId, 'scrollTo', { y: positions[i] });
       await sleep(FRAME_SETTLE);
       const dataUrl = await captureFrame(tabId, windowId);
-      frames.push({
-        dataUrl,
-        y: state && Number.isFinite(state.scrollY) ? state.scrollY : positions[i],
-      });
+      const actualY = state && Number.isFinite(state.scrollY) ? state.scrollY : positions[i];
+      // 页面没有真正滚动（内部滚动容器 / 滚动被锁定）：提示改用云端，而不是产出重复帧
+      if (i > 0 && actualY === frames[frames.length - 1].y && positions[i] !== actualY) {
+        const err = new Error(
+          'The page did not scroll — it may use a nested scroll container. Use Cloud full page instead.'
+        );
+        err.code = 'nested_scroll';
+        throw err;
+      }
+      frames.push({ dataUrl, y: actualY });
       if (onProgress) onProgress(i + 1, positions.length);
       if (i < positions.length - 1) await sleep(FRAME_GAP);
     }
@@ -267,7 +273,7 @@ const PageOpsLocalCapture = (() => {
       // 元素完整落在视口内：滚到元素附近截一帧再裁剪
       const maxScroll = Math.max(0, (metrics.scrollHeight || innerHeight) - innerHeight);
       const targetY = Math.min(Math.max(0, Math.round(rect.y - 20)), maxScroll);
-      const state = await helper(tabId, 'scrollTo', targetY);
+      const state = await helper(tabId, 'scrollTo', { y: targetY });
       await sleep(FRAME_SETTLE);
       const dataUrl = await captureFrame(tabId, windowId);
 
