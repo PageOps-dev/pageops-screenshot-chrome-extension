@@ -210,7 +210,7 @@ async function send(msg) {
   }
 }
 
-// chrome.tabs.captureVisibleTab 有每秒 2 次的上限：失败时短暂退避重试
+// chrome.tabs.captureVisibleTab 有每秒 2 次的上限；若 popup 侧调用受限，改由 service worker 截
 async function captureVisibleWithRetry(tab) {
   let lastError = null;
   for (let attempt = 0; attempt < 3; attempt += 1) {
@@ -218,6 +218,9 @@ async function captureVisibleWithRetry(tab) {
       return await chrome.tabs.captureVisibleTab(tab.windowId, { format: 'png' });
     } catch (err) {
       lastError = err;
+      const viaWorker = await send({ type: 'captureTab', tabId: tab.id, windowId: tab.windowId });
+      if (viaWorker && viaWorker.ok && viaWorker.dataUrl) return viaWorker.dataUrl;
+      if (viaWorker && viaWorker.message) lastError = new Error(viaWorker.message);
       await new Promise((resolve) => setTimeout(resolve, 400 + attempt * 500));
     }
   }

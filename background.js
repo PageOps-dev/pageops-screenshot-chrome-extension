@@ -18,6 +18,8 @@ async function handleMessage(msg, sender) {
       return testConnection();
     case 'startPick':
       return startPick(msg.options, msg.mode);
+    case 'captureTab':
+      return captureTab(msg.tabId, msg.windowId);
     case 'elementPicked':
       return onElementPicked(msg, sender);
     case 'pickCancelled':
@@ -34,8 +36,7 @@ async function readApiKey() {
   return (apiKey || '').trim();
 }
 
-async function readJson(res) {
-  try {
+async function readJson(res) {  try {
     return await res.json();
   } catch {
     return null;
@@ -159,6 +160,31 @@ async function testConnection() {
   const res = await callApi('/webhook-endpoints', {}, { type: 'testConnection' });
   if (!res.ok) return res;
   return { ok: true, message: 'Connected — API key accepted.' };
+}
+
+// popup 里 captureVisibleTab 失败时的兜底：改由 service worker 截当前活动标签页
+async function captureTab(tabId, windowId) {
+  try {
+    let target = null;
+    if (windowId != null) {
+      const [tab] = await chrome.tabs.query({ active: true, windowId });
+      target = tab || null;
+    }
+    if (!target) {
+      const tabs = await chrome.tabs.query({ active: true, windowType: 'normal' });
+      target = tabs[0] || null;
+    }
+    if (!target || target.windowId == null) {
+      return { ok: false, code: 'no_tab', message: 'No active tab found.' };
+    }
+    if (tabId != null && target.id !== tabId) {
+      return { ok: false, code: 'inactive_tab', message: 'The tab is no longer active.' };
+    }
+    const dataUrl = await chrome.tabs.captureVisibleTab(target.windowId, { format: 'png' });
+    return { ok: true, dataUrl };
+  } catch (err) {
+    return { ok: false, code: 'capture_failed', message: (err && err.message) || 'Could not capture this tab.' };
+  }
 }
 
 async function startPick(options, mode) {

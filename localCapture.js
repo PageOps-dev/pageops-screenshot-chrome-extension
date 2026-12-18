@@ -33,7 +33,20 @@ const PageOpsLocalCapture = (() => {
   }
 
   async function assertActive(tabId, windowId) {
-    const [tab] = await chrome.tabs.query({ active: true, windowId });
+    let tabs = [];
+    try {
+      tabs = await chrome.tabs.query({ active: true, windowId });
+    } catch {
+      tabs = [];
+    }
+    if (!tabs.length) {
+      try {
+        tabs = await chrome.tabs.query({ active: true, windowType: 'normal' });
+      } catch {
+        tabs = [];
+      }
+    }
+    const tab = tabs.find((item) => item.id === tabId) || tabs[0];
     if (!tab || tab.id !== tabId) {
       const err = new Error('Capture cancelled — the tab is no longer active.');
       err.code = 'inactive_tab';
@@ -49,6 +62,16 @@ const PageOpsLocalCapture = (() => {
         return await chrome.tabs.captureVisibleTab(windowId, { format: 'png' });
       } catch (err) {
         lastError = err;
+        // popup 侧受限时改由 service worker 截（service worker 内不重复转发）
+        if (typeof document !== 'undefined') {
+          try {
+            const res = await chrome.runtime.sendMessage({ type: 'captureTab', tabId, windowId });
+            if (res && res.ok && res.dataUrl) return res.dataUrl;
+            if (res && res.message) lastError = new Error(res.message);
+          } catch {
+            // 忽略消息发送失败，继续重试
+          }
+        }
         await sleep(500 + attempt * 300);
       }
     }
