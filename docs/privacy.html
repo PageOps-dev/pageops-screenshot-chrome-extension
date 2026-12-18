@@ -151,8 +151,8 @@
       <li>It never reads your browser cookies or browsing history; only header/cookie values you
           paste yourself are sent, together with the capture you start.</li>
       <li>It never loads remote code — every script ships inside the extension package.</li>
-      <li>It does not request <code>tabs</code>, <code>cookies</code>, <code>history</code>,
-          <code>downloads</code> or <code>&lt;all_urls&gt;</code>.</li>
+      <li>It does not request <code>tabs</code>, <code>cookies</code>, <code>history</code> or
+          <code>&lt;all_urls&gt;</code>.</li>
     </ul>
 
     <h2>Permissions</h2>
@@ -163,6 +163,9 @@
         <tr><td><code>scripting</code></td><td>Inject the element picker overlay and read the page's device pixel ratio</td></tr>
         <tr><td><code>storage</code></td><td>Store the API key, presets and activity log in your Chrome profile</td></tr>
         <tr><td><code>clipboardWrite</code></td><td>Copy PNGs, data URLs and cURL commands</td></tr>
+        <tr><td><code>downloads</code></td><td>Save the screenshot files you ask for. Result URLs live on
+            a signed storage host without CORS headers, so files are passed to Chrome's download
+            manager; the extension never reads your download history</td></tr>
         <tr><td><code>https://api.page-ops.com/*</code></td><td>The only host the extension can contact</td></tr>
       </tbody>
     </table>

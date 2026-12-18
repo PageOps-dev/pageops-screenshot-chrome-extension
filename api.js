@@ -139,7 +139,31 @@ const PageOps = {
   },
 
   // 远端图片：优先 fetch 后保存；跨域受限时回退为在新标签页打开
+  // 用 downloads API 保存远端文件：不经过 fetch，因此不受结果图 CDN 的 CORS 限制
+  async downloadRemote(url, filename) {
+    if (!chrome.downloads || !chrome.downloads.download) return 'unsupported';
+    try {
+      await new Promise((resolve, reject) => {
+        chrome.downloads.download(
+          { url, filename, conflictAction: 'uniquify', saveAs: false },
+          (id) => {
+            const error = chrome.runtime.lastError;
+            if (error || id === undefined) reject(new Error((error && error.message) || 'Download failed.'));
+            else resolve(id);
+          }
+        );
+      });
+      return 'saved';
+    } catch {
+      return 'failed';
+    }
+  },
+
   async saveRemoteImage(url, filename) {
+    // 首选 downloads API；失败再退回 fetch（需要 CORS），最后才开新标签页
+    const direct = await PageOps.downloadRemote(url, filename);
+    if (direct === 'saved') return 'saved';
+
     try {
       const res = await fetch(url, { mode: 'cors' });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);

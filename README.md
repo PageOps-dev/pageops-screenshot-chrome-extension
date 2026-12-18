@@ -154,6 +154,7 @@ target page's host, as documented by the API.
 | `scripting` | Inject the element-picker overlay (`chrome.scripting.executeScript`). |
 | `storage` | `chrome.storage.sync` for the API key, `chrome.storage.session` for pending picker options. |
 | `clipboardWrite` | PNG / URL copy buttons. |
+| `downloads` | Save cloud results that live on a signed CDN host (Azure/blob URLs) which returns no CORS headers — a `fetch` would fail, so files are handed to Chrome's download manager instead. No download history is read. |
 | `host_permissions: https://api.page-ops.com/*` | Only the screenshot API is reachable; no other hosts are granted. |
 
 ## Error handling
@@ -212,7 +213,7 @@ Poster template layout and watermark behaviour are derived from the MIT-licensed
       to PageOps only when the user runs a cloud capture.” No data sold, no ads.
 - [ ] **Single purpose**: “Capture screenshots of web pages.”
 - [ ] **Permission justification**: `activeTab`, `scripting`, `storage`, `clipboardWrite`,
-      `https://api.page-ops.com/*` — see the table above.
+      `downloads`, `https://api.page-ops.com/*` — see the table above.
 - [ ] **Test instructions for reviewers**: free capture needs no key; cloud capture requires a key,
       so describe the 401/402/429 paths and the async job flow.
 

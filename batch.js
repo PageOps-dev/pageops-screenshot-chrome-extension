@@ -522,7 +522,7 @@ function updateSummary() {
   els.summary.textContent = `${items.length} URLs · ${count('done')} done · ${failed} failed · ${pending} in progress`;
 }
 
-// 一键下载全部已完成结果：逐条 fetch，避免 CORS 失败时连开 20 个标签页
+// 一键下载全部已完成结果：走 downloads API，结果图 CDN 不返回 CORS 头也能保存
 async function downloadAll() {
   const done = items.filter((item) => item.status === 'done' && item.resultUrl);
   if (!done.length) return;
@@ -534,24 +534,17 @@ async function downloadAll() {
   for (let i = 0; i < done.length; i += 1) {
     els.downloadAll.textContent = `Downloading ${i + 1}/${done.length}…`;
     const item = done[i];
-    try {
-      const res = await fetch(item.resultUrl, { mode: 'cors' });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const blob = await res.blob();
-      // 同名文件加序号，避免浏览器反复提示覆盖
-      const name = PageOps.fileNameFor(item.url, 'screenshot').replace(/\.png$/, `-${i + 1}.png`);
-      PageOps.saveBlob(blob, name);
-      saved += 1;
-    } catch {
-      // 跨域受限的结果请用行内 Open 单条查看
-    }
-    await sleep(400); // 给 Chrome 连续下载留出间隔
+    // 同名文件加序号，避免浏览器反复提示覆盖
+    const name = PageOps.fileNameFor(item.url, 'screenshot').replace(/\.png$/, `-${i + 1}.png`);
+    const outcome = await PageOps.downloadRemote(item.resultUrl, name);
+    if (outcome === 'saved') saved += 1;
+    await sleep(300); // 给 Chrome 连续下载留出间隔
   }
 
   els.downloadAll.textContent = `Saved ${saved}/${done.length}`;
   els.downloadHint.textContent = saved === done.length
     ? `Saved ${saved} file${saved === 1 ? '' : 's'} to Chrome's default download folder.`
-    : `Saved ${saved}/${done.length} — the rest could not be fetched, use Open per row.`;
+    : `Saved ${saved}/${done.length} — the rest could not be saved, use Open per row.`;
   setTimeout(() => {
     els.downloadAll.textContent = label;
     updateSummary();

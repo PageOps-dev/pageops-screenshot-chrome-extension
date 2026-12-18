@@ -37,7 +37,7 @@ subject to your PageOps account's retention settings (screenshot results are kep
 - It never reads your browser cookies or browsing history; only header/cookie values you paste
   yourself are sent, together with the capture you start.
 - It never injects remote code; all scripts ship inside the extension package.
-- It does not request the `tabs`, `cookies`, `history`, `downloads` or `<all_urls>` permissions.
+- It does not request the `tabs`, `cookies`, `history` or `<all_urls>` permissions.
   The element picker is injected only into the active tab, only after you click the extension.
 
 ## Permissions and their purpose
@@ -48,6 +48,7 @@ subject to your PageOps account's retention settings (screenshot results are kep
 | `scripting` | Inject the element picker overlay and read the page's device pixel ratio |
 | `storage` | Save the API key, presets and activity log in your Chrome profile |
 | `clipboardWrite` | Copy PNG / data URL / cURL to the clipboard |
+| `downloads` | Save the screenshot files you ask for. Result URLs live on a signed storage host without CORS headers, so files are passed to Chrome's download manager; the extension never reads your download history |
 | `https://api.page-ops.com/*` | The only host the extension can contact |
 
 ## Removing your data

@@ -3,7 +3,7 @@
   "name": "PageOps Screenshot",
   "version": "1.0.0",
   "description": "Capture the visible area locally — nothing leaves your browser. Full-page, element and batch captures use the PageOps API.",
-  "permissions": ["activeTab", "scripting", "storage", "clipboardWrite"],
+  "permissions": ["activeTab", "scripting", "storage", "clipboardWrite", "downloads"],
   "host_permissions": ["https://api.page-ops.com/*"],
   "background": {
     "service_worker": "background.js"
