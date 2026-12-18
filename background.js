@@ -1,5 +1,5 @@
 // Background service worker：集中处理 PageOps API 调用、元素拾取注入与结果页跳转
-importScripts('api.js');
+importScripts('api.js', 'history.js', 'localCapture.js');
 
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   handleMessage(msg, sender)
@@ -17,12 +17,12 @@ async function handleMessage(msg, sender) {
     case 'testConnection':
       return testConnection();
     case 'startPick':
-      return startPick(msg.options);
+      return startPick(msg.options, msg.mode);
     case 'elementPicked':
       return onElementPicked(msg, sender);
     case 'pickCancelled':
       // 取消拾取时清掉暂存的手动 headers/cookies
-      await chrome.storage.session.remove('pendingOptions');
+      await chrome.storage.session.remove(['pendingOptions', 'pendingPickMode']);
       return { ok: true };
     default:
       return { ok: false, code: 'unknown', message: `Unknown message: ${msg && msg.type}` };
@@ -161,17 +161,23 @@ async function testConnection() {
   return { ok: true, message: 'Connected — API key accepted.' };
 }
 
-async function startPick(options) {
-  const key = await readApiKey();
-  if (!key) return { ok: false, code: 'no_key', message: 'No API key configured.' };
+async function startPick(options, mode) {
+  const local = mode === 'local';
+  if (!local) {
+    const key = await readApiKey();
+    if (!key) return { ok: false, code: 'no_key', message: 'No API key configured.' };
+  }
 
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
   if (!tab || tab.id == null) return { ok: false, code: 'no_tab', message: 'No active tab found.' };
   if (!/^https?:\/\//.test(tab.url || '')) {
-    return { ok: false, code: 'unsupported_page', message: 'Only http(s) pages can be captured with the API.' };
+    return { ok: false, code: 'unsupported_page', message: 'Only http(s) pages can be captured.' };
   }
 
-  await chrome.storage.session.set({ pendingOptions: options || {} });
+  // 本地模式不需要云端参数；API 模式把参数暂存到 session，拾取完成后立即清除
+  await chrome.storage.session.set({ pendingPickMode: local ? 'local' : 'api' });
+  if (local) await chrome.storage.session.remove('pendingOptions');
+  else await chrome.storage.session.set({ pendingOptions: options || {} });
 
   try {
     await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: elementPicker });
@@ -183,11 +189,16 @@ async function startPick(options) {
 
 // 元素拾取完成后创建 job，并在新标签页展示结果
 async function onElementPicked(msg, sender) {
-  const { pendingOptions } = await chrome.storage.session.get('pendingOptions');
+  const { pendingOptions, pendingPickMode } = await chrome.storage.session.get(['pendingOptions', 'pendingPickMode']);
   // 拾取完成后立即清除会话中的参数（含手动 cookies）
-  await chrome.storage.session.remove('pendingOptions');
+  await chrome.storage.session.remove(['pendingOptions', 'pendingPickMode']);
   const tab = sender && sender.tab;
   const url = msg.url || (tab && tab.url) || '';
+
+  // 本地模式：在浏览器里直接截图，存本地历史后在结果页展示
+  if (pendingPickMode === 'local') {
+    return captureElementLocally(msg, tab);
+  }
 
   const params = { ...(pendingOptions || {}), url, selector: msg.selector, fullPage: false };
   const created = await createJob(params);
@@ -197,6 +208,43 @@ async function onElementPicked(msg, sender) {
   } else {
     await PageOps.openResultTab({ jobId: created.jobId, selector: msg.selector, url });
   }
+  return { ok: true };
+}
+
+// 本地元素截图：拾取后 popup 已关闭，因此由 service worker 完成截帧/裁剪/入库
+async function captureElementLocally(msg, tab) {
+  if (!tab || tab.id == null) {
+    await PageOps.openResultTab({ code: 'local_failed', message: 'No active tab found.' });
+    return { ok: true };
+  }
+
+  let capture;
+  try {
+    capture = await PageOpsLocalCapture.capture({
+      tabId: tab.id,
+      windowId: tab.windowId,
+      mode: 'element',
+      rect: msg.rect,
+      url: msg.url || tab.url || '',
+      title: tab.title || '',
+    });
+  } catch (err) {
+    await PageOps.openResultTab({
+      code: (err && err.code) || 'local_failed',
+      message: (err && err.message) || 'Local element capture failed.',
+    });
+    return { ok: true };
+  }
+
+  let id = null;
+  try {
+    id = await PageOpsHistory.add(capture);
+  } catch {
+    // IndexedDB 不可用时仍给出结果页
+  }
+
+  if (id != null) await PageOps.openResultTab({ local: id, url: capture.url });
+  else await PageOps.openResultTab({ code: 'local_failed', message: 'Captured the element, but could not store it in local history.' });
   return { ok: true };
 }
 
@@ -268,8 +316,15 @@ function elementPicker() {
     const el = current || e.target;
     if (!el || el.nodeType !== 1) return;
     const selector = selectorFor(el);
+    const r = el.getBoundingClientRect();
+    const rect = {
+      x: r.left + window.scrollX,
+      y: r.top + window.scrollY,
+      width: r.width,
+      height: r.height,
+    };
     cleanup();
-    chrome.runtime.sendMessage({ type: 'elementPicked', selector, url: location.href });
+    chrome.runtime.sendMessage({ type: 'elementPicked', selector, url: location.href, rect });
   }
 
   function onKeyDown(e) {

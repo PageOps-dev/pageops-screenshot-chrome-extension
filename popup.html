@@ -49,6 +49,11 @@
     .action:disabled { opacity: .55; cursor: default; }
     .action-head { display: flex; align-items: center; gap: 6px; font-weight: 600; }
     .action-sub { color: var(--muted); font-size: 11.5px; }
+    .group-label {
+      color: var(--muted); font-size: 10.5px; font-weight: 600; letter-spacing: .06em;
+      text-transform: uppercase; margin: 2px 0 -2px;
+    }
+    .group-label.cloud { margin-top: 6px; color: #7dd3fc; }
     .tag { font-style: normal; font-size: 10px; font-weight: 600; padding: 1px 6px; border-radius: 999px; }
     .tag.free { color: var(--ok); background: rgba(52,211,153,.12); border: 1px solid rgba(52,211,153,.3); }
     .tag.api { color: var(--accent); background: rgba(56,189,248,.12); border: 1px solid rgba(56,189,248,.3); }
@@ -166,19 +171,33 @@
   </header>
 
   <main>
+    <div class="group-label">Free · local</div>
+
     <button id="captureVisible" class="action">
-      <span class="action-head">Visible <em class="tag free">Free · local</em></span>
-      <span class="action-sub">Captures the visible area — the image never leaves your browser.</span>
+      <span class="action-head">Visible area <em class="tag free">Local</em></span>
+      <span class="action-sub">Captures what you see — the image never leaves your browser.</span>
     </button>
 
-    <button id="captureFullPage" class="action">
-      <span class="action-head">Full page <em class="tag api">API</em></span>
-      <span class="action-sub">Cloud capture with your API key — long pages can take a while.</span>
+    <button id="captureFullPageLocal" class="action">
+      <span class="action-head">Full page <em class="tag free">Local</em></span>
+      <span class="action-sub">Scrolls the page and stitches one PNG in your browser — no upload.</span>
     </button>
 
-    <button id="captureElement" class="action">
-      <span class="action-head">Element <em class="tag api">API</em></span>
-      <span class="action-sub">Pick one element on the page, then capture it by selector.</span>
+    <button id="captureElementLocal" class="action">
+      <span class="action-head">Element <em class="tag free">Local</em></span>
+      <span class="action-sub">Pick one element and crop it locally from the page.</span>
+    </button>
+
+    <div class="group-label cloud">Cloud · API</div>
+
+    <button id="captureFullPageCloud" class="action">
+      <span class="action-head">Cloud full page <em class="tag api">API</em></span>
+      <span class="action-sub">PageOps renders it in the cloud — handles nested scroll and login walls.</span>
+    </button>
+
+    <button id="captureElementCloud" class="action">
+      <span class="action-head">Cloud element <em class="tag api">API</em></span>
+      <span class="action-sub">Capture by CSS selector on PageOps' browser.</span>
     </button>
 
     <button id="openBatch" class="action">
@@ -187,7 +206,7 @@
     </button>
 
     <details id="optionsPanel" class="panel">
-      <summary>Capture options</summary>
+      <summary>Cloud options</summary>
       <div class="grid">
         <label class="field"><span>waitUntil</span>
           <select id="optWaitUntil">
@@ -284,6 +303,7 @@
           <input id="optBrand" type="text" value="Captured with PageOps" />
         </label>
       </div>
+      <label class="check"><input id="optShowBrand" type="checkbox" checked /> Show PageOps branding line</label>
       <label class="check"><input id="optWatermark" type="checkbox" /> Watermark</label>
       <div class="grid">
         <label class="field"><span>Watermark text</span>
@@ -332,6 +352,8 @@
 
   <script src="api.js"></script>
   <script src="render.js"></script>
+  <script src="localCapture.js"></script>
+  <script src="history.js"></script>
   <script src="popup.js"></script>
 </body>
 </html>

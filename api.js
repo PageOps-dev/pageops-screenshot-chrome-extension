@@ -186,6 +186,7 @@ const PageOps = {
     if (meta.url) q.set('url', meta.url);
     if (meta.code) q.set('code', meta.code);
     if (meta.message) q.set('message', meta.message);
+    if (meta.local != null) q.set('local', String(meta.local));
     return chrome.tabs.create({ url: chrome.runtime.getURL(`result.html?${q.toString()}`) });
   },
 

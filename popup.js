@@ -1,11 +1,14 @@
-// popup：本地可视区截图（免费） + 两个 API 入口（全页 / 元素）
+// popup：本地截图（可视区 / 整页 / 元素，均不出浏览器） + 云端 API 入口
 const $ = (id) => document.getElementById(id);
 
 const els = {
   openSettings: $('openSettings'),
   captureVisible: $('captureVisible'),
-  captureFullPage: $('captureFullPage'),
-  captureElement: $('captureElement'),
+  captureFullPageLocal: $('captureFullPageLocal'),
+  captureElementLocal: $('captureElementLocal'),
+  captureFullPageCloud: $('captureFullPageCloud'),
+  captureElementCloud: $('captureElementCloud'),
+  showBrand: $('optShowBrand'),
   waitUntil: $('optWaitUntil'),
   delayMs: $('optDelayMs'),
   width: $('optWidth'),
@@ -48,6 +51,8 @@ let lastCapture = null;
 let presets = [];
 // 历史列表缓存（IndexedDB 中最近 20 张）
 let historyItems = [];
+// 本地整页/元素截图的中止标记（取消按钮或关闭 popup）
+let captureAbort = false;
 
 init();
 
@@ -55,8 +60,10 @@ async function init() {
   await renderStatus();
   els.openSettings.addEventListener('click', () => chrome.runtime.openOptionsPage());
   els.captureVisible.addEventListener('click', captureVisibleArea);
-  els.captureFullPage.addEventListener('click', captureFullPage);
-  els.captureElement.addEventListener('click', startElementPick);
+  els.captureFullPageLocal.addEventListener('click', captureLocalFullPage);
+  els.captureElementLocal.addEventListener('click', startLocalElementPick);
+  els.captureFullPageCloud.addEventListener('click', captureCloudFullPage);
+  els.captureElementCloud.addEventListener('click', startCloudElementPick);
   els.openBatch.addEventListener('click', () => {
     chrome.tabs.create({ url: chrome.runtime.getURL('batch.html') });
   });
@@ -73,13 +80,13 @@ async function init() {
   els.savePreset.addEventListener('click', savePreset);
   els.deletePreset.addEventListener('click', deletePreset);
   els.presetSelect.addEventListener('change', applySelectedPreset);
-  els.clearHistory.addEventListener('click', clearHistory);
+  els.clearHistory.addEventListener('click', clearLocalHistory);
 
   await loadPresets();
 
   // 打开图标即捕获当前可视区（非 http(s) 页面不自动触发，避免报错噪音）
   const tab = await currentTab();
-  if (isApiCapturable(tab)) await captureVisibleArea();
+  if (isHttpPage(tab)) await captureVisibleArea();
 
   await renderHistory();
 }
@@ -112,12 +119,18 @@ function showLocalOnly(url) {
   });
 }
 
-function isApiCapturable(tab) {
+function isHttpPage(tab) {
   return !!tab && /^https?:\/\//.test(tab.url || '');
 }
 
 function setBusy(busy) {
-  [els.captureVisible, els.captureFullPage, els.captureElement].forEach((btn) => {
+  [
+    els.captureVisible,
+    els.captureFullPageLocal,
+    els.captureElementLocal,
+    els.captureFullPageCloud,
+    els.captureElementCloud,
+  ].forEach((btn) => {
     btn.disabled = busy;
   });
 }
@@ -128,9 +141,25 @@ function clearOutput() {
   els.exportPanel.classList.add('hidden');
 }
 
-function showProgress(label) {
+// 进度卡片：本地整页截图可取消（popup 关闭时会由页面内的看门狗还原页面）
+function showProgress(label, cancellable = false) {
   els.output.className = 'output';
-  els.output.innerHTML = `<div class="card progress"><span class="spinner"></span><span>${PageOps.escapeHtml(label)}</span></div>`;
+  els.output.innerHTML = `
+    <div class="card progress">
+      <span class="spinner"></span>
+      <span id="progressLabel">${PageOps.escapeHtml(label)}</span>
+      ${cancellable ? '<button id="cancelCapture" class="mini" type="button" style="flex:0 0 auto">Cancel</button>' : ''}
+    </div>`;
+  if (cancellable) {
+    $('cancelCapture').addEventListener('click', () => {
+      captureAbort = true;
+    });
+  }
+}
+
+function updateProgress(label) {
+  const el = $('progressLabel');
+  if (el) el.textContent = label;
 }
 
 function collectOptions(fullPageFlag) {
@@ -178,11 +207,12 @@ async function captureVisibleArea() {
       dpr: metrics && metrics.dpr ? Number(metrics.dpr) : 1,
       url: (tab && tab.url) || '',
       title: (tab && tab.title) || '',
+      source: 'visible',
       ts: Date.now(),
     };
     renderLocalResult(lastCapture);
     els.exportPanel.classList.remove('hidden');
-    await addHistory(lastCapture);
+    await PageOpsHistory.add(lastCapture);
     await renderHistory();
   } catch (err) {
     showMessageCard({
@@ -221,14 +251,21 @@ function imageSize(dataUrl) {
   });
 }
 
+function sourceLabel(capture) {
+  if (capture.source === 'fullpage') return 'full page';
+  if (capture.source === 'element') return 'element';
+  return 'visible area';
+}
+
 function renderLocalResult(capture) {
   const { dataUrl, width, height, dpr } = capture;
   const dprLabel = dpr && dpr !== 1 ? ` · ${Number(dpr.toFixed(2))}× DPR` : '';
+  const truncated = capture.truncated ? ' · truncated at 30,000px' : '';
   els.output.className = 'output';
   els.output.innerHTML = `
     <div class="card">
-      <img class="thumb" src="${dataUrl}" alt="Visible area screenshot" />
-      <div class="meta">${width} × ${height}${dprLabel} · ${PageOps.formatBytes(PageOps.dataUrlBytes(dataUrl))} · local capture</div>
+      <img class="thumb" src="${dataUrl}" alt="Local screenshot" />
+      <div class="meta">${width} × ${height}${dprLabel} · ${PageOps.formatBytes(PageOps.dataUrlBytes(dataUrl))} · ${sourceLabel(capture)} · local${truncated}</div>
       <div class="btnrow">
         <button id="downloadLocal" class="primary">Download PNG</button>
         <button id="copyLocal" class="ghost">Copy to clipboard</button>
@@ -292,6 +329,78 @@ function flash(btn, text) {
   }, 1200);
 }
 
+// ---------- 免费：本地整页 / 元素（浏览器内完成，不经过 API） ----------
+async function captureLocalFullPage() {
+  clearOutput();
+  lastCapture = null;
+  const tab = await currentTab();
+  if (!isHttpPage(tab)) {
+    showMessageCard({ title: 'Page not supported', message: 'Only http(s) pages can be captured.' });
+    return;
+  }
+
+  captureAbort = false;
+  setBusy(true);
+  showProgress('Preparing page…', true);
+
+  try {
+    const capture = await PageOpsLocalCapture.capture({
+      tabId: tab.id,
+      windowId: tab.windowId,
+      mode: 'full',
+      url: tab.url || '',
+      title: tab.title || '',
+      shouldAbort: () => captureAbort,
+      onProgress: (done, total) => updateProgress(`Capturing ${done}/${total}…`),
+    });
+    lastCapture = capture;
+    renderLocalResult(capture);
+    els.exportPanel.classList.remove('hidden');
+    await PageOpsHistory.add(capture);
+    await renderHistory();
+  } catch (err) {
+    if (err && err.code === 'cancelled') {
+      showMessageCard({ title: 'Capture cancelled', message: 'The page was restored to where it was.' });
+    } else if (err && err.code === 'nested_scroll') {
+      showMessageCard({
+        title: 'Use Cloud full page',
+        message: err.message,
+        actions: [{ label: 'Cloud full page', action: 'cloud-fullpage', primary: true }],
+      });
+    } else if (err && err.code === 'inactive_tab') {
+      showMessageCard({ title: 'Capture cancelled', message: err.message });
+    } else {
+      showMessageCard({
+        title: 'Full-page capture failed',
+        message: (err && err.message) || 'Could not capture this page.',
+      });
+    }
+  } finally {
+    setBusy(false);
+  }
+}
+
+// 本地元素：popup 关闭后由 service worker 完成截图、入库，并在结果页展示
+async function startLocalElementPick() {
+  clearOutput();
+  const tab = await currentTab();
+  if (!isHttpPage(tab)) {
+    showMessageCard({ title: 'Page not supported', message: 'Only http(s) pages can be captured.' });
+    return;
+  }
+
+  setBusy(true);
+  showProgress('Preparing element picker…');
+  const res = await send({ type: 'startPick', mode: 'local' });
+  setBusy(false);
+
+  if (!res.ok) {
+    showFailure(res);
+    return;
+  }
+  window.close();
+}
+
 // ---------- 本地导出：模板海报 / 水印 / 复制为代码 ----------
 
 function buildWatermark() {
@@ -305,14 +414,15 @@ function buildWatermark() {
 }
 
 function buildPosterConfig(templateId) {
-  const brandText = els.brand.value.trim();
+  // 品牌行由显式开关控制（免费用户也可以关掉），文案留空时用默认值
+  const brandText = els.brand.value.trim() || PageOpsRender.DEFAULT_CONFIG.brandText;
   return {
     ...PageOpsRender.DEFAULT_CONFIG,
     templateId,
     title: els.posterTitle.value.trim(),
     subtitle: els.posterSubtitle.value.trim(),
     brandText,
-    showBrand: brandText.length > 0,
+    showBrand: !!els.showBrand.checked,
     accentColor: els.accent.value,
     backgroundStyle: els.background.value,
   };
@@ -340,7 +450,7 @@ async function exportImage() {
         buildPosterConfig(templateId),
         {
           url: lastCapture.url,
-          viewport: { width: lastCapture.width, height: lastCapture.height },
+          viewport: lastCapture.viewport || { width: lastCapture.width, height: lastCapture.height },
           timestamp: Date.now(),
         },
         watermark
@@ -452,127 +562,12 @@ async function deletePreset() {
   presetHint(`Deleted “${removed.name}”.`);
 }
 
-// ---------- P1：本地历史（IndexedDB，最近 20 张） ----------
-
-const HISTORY_DB = 'pageops-screenshot';
-const HISTORY_STORE = 'captures';
-const HISTORY_LIMIT = 20;
-
-function openHistoryDb() {
-  return new Promise((resolve, reject) => {
-    const request = indexedDB.open(HISTORY_DB, 1);
-    request.onupgradeneeded = () => {
-      const db = request.result;
-      if (!db.objectStoreNames.contains(HISTORY_STORE)) {
-        const store = db.createObjectStore(HISTORY_STORE, { keyPath: 'id', autoIncrement: true });
-        store.createIndex('ts', 'ts');
-      }
-    };
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error);
-  });
-}
-
-async function addHistory(capture) {
-  try {
-    const db = await openHistoryDb();
-    await new Promise((resolve, reject) => {
-      const tx = db.transaction(HISTORY_STORE, 'readwrite');
-      tx.objectStore(HISTORY_STORE).add({
-        dataUrl: capture.dataUrl,
-        width: capture.width,
-        height: capture.height,
-        viewport: capture.viewport,
-        dpr: capture.dpr,
-        url: capture.url,
-        title: capture.title,
-        ts: capture.ts,
-      });
-      tx.oncomplete = resolve;
-      tx.onerror = () => reject(tx.error);
-    });
-    await trimHistory(db);
-    db.close();
-  } catch {
-    // 存储空间不足或 IndexedDB 被禁用时静默失败，不影响截图本身
-  }
-}
-
-// 只保留最近 20 张：按 ts 索引删除最旧的记录
-async function trimHistory(db) {
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction(HISTORY_STORE, 'readwrite');
-    const store = tx.objectStore(HISTORY_STORE);
-    const request = store.index('ts').openKeyCursor(null, 'next');
-    const keys = [];
-
-    request.onsuccess = () => {
-      const cursor = request.result;
-      if (cursor) {
-        keys.push(cursor.primaryKey);
-        cursor.continue();
-        return;
-      }
-      const extra = keys.length - HISTORY_LIMIT;
-      for (let i = 0; i < extra; i++) store.delete(keys[i]);
-      resolve();
-    };
-    request.onerror = () => reject(request.error);
-  });
-}
-
-async function listHistory() {
-  const db = await openHistoryDb();
-  const items = await new Promise((resolve, reject) => {
-    const tx = db.transaction(HISTORY_STORE, 'readonly');
-    const request = tx.objectStore(HISTORY_STORE).index('ts').openCursor(null, 'prev');
-    const out = [];
-    request.onsuccess = () => {
-      const cursor = request.result;
-      if (cursor && out.length < HISTORY_LIMIT) {
-        out.push(cursor.value);
-        cursor.continue();
-        return;
-      }
-      resolve(out);
-    };
-    request.onerror = () => reject(request.error);
-  });
-  db.close();
-  return items;
-}
-
-async function deleteHistory(id) {
-  const db = await openHistoryDb();
-  await new Promise((resolve, reject) => {
-    const tx = db.transaction(HISTORY_STORE, 'readwrite');
-    tx.objectStore(HISTORY_STORE).delete(id);
-    tx.oncomplete = resolve;
-    tx.onerror = () => reject(tx.error);
-  });
-  db.close();
-}
-
-async function clearHistory() {
-  try {
-    const db = await openHistoryDb();
-    await new Promise((resolve, reject) => {
-      const tx = db.transaction(HISTORY_STORE, 'readwrite');
-      tx.objectStore(HISTORY_STORE).clear();
-      tx.oncomplete = resolve;
-      tx.onerror = () => reject(tx.error);
-    });
-    db.close();
-  } catch {
-    // 清理失败时保持现状
-  }
-  await renderHistory();
-}
+// ---------- P1：本地历史（IndexedDB，最近 20 张；读写逻辑在 history.js） ----------
 
 async function renderHistory() {
   let items = [];
   try {
-    items = await listHistory();
+    items = await PageOpsHistory.list();
   } catch {
     els.historyPanel.classList.add('hidden');
     return;
@@ -584,14 +579,14 @@ async function renderHistory() {
     return;
   }
   els.historyPanel.classList.remove('hidden');
-  els.historyCount.textContent = `${items.length}/${HISTORY_LIMIT}`;
+  els.historyCount.textContent = `${items.length}/${PageOpsHistory.LIMIT}`;
   els.historyList.innerHTML = items
     .map((item) => `
       <div class="hist-row">
         <img class="hist-thumb" src="${item.dataUrl}" alt="" />
         <div class="hist-body">
           <div class="hist-title" title="${PageOps.escapeHtml(item.title || item.url)}">${PageOps.escapeHtml(PageOps.hostOf(item.url) || 'Page capture')}</div>
-          <div class="hist-meta">${item.width}×${item.height} · ${PageOps.formatBytes(PageOps.dataUrlBytes(item.dataUrl))} · ${relativeTime(item.ts)}</div>
+          <div class="hist-meta">${item.width}×${item.height} · ${PageOps.escapeHtml(sourceLabel(item))} · ${PageOps.formatBytes(PageOps.dataUrlBytes(item.dataUrl))} · ${relativeTime(item.ts)}</div>
           <div class="hist-actions">
             <button class="mini" data-act="load" data-id="${item.id}" type="button">Load</button>
             <button class="mini" data-act="download" data-id="${item.id}" type="button">PNG</button>
@@ -628,12 +623,21 @@ async function onHistoryAction(act, id, btn) {
   }
   if (act === 'delete') {
     try {
-      await deleteHistory(id);
+      await PageOpsHistory.remove(id);
     } catch {
       // 删除失败时保持列表不变
     }
     await renderHistory();
   }
+}
+
+async function clearLocalHistory() {
+  try {
+    await PageOpsHistory.clear();
+  } catch {
+    // 清理失败时保持现状
+  }
+  await renderHistory();
 }
 
 function relativeTime(ts) {
@@ -646,10 +650,10 @@ function relativeTime(ts) {
 
 // ---------- 高级：云端 API 截图 ----------
 
-async function captureFullPage() {
+async function captureCloudFullPage() {
   clearOutput();
   const tab = await currentTab();
-  if (!isApiCapturable(tab)) {
+  if (!isHttpPage(tab)) {
     showMessageCard({ title: 'Page not supported', message: 'Only http(s) pages can be captured with the API.' });
     return;
   }
@@ -681,10 +685,10 @@ async function captureFullPage() {
   await PageOps.openResultTab({ jobId: created.jobId, url: tab.url });
 }
 
-async function startElementPick() {
+async function startCloudElementPick() {
   clearOutput();
   const tab = await currentTab();
-  if (!isApiCapturable(tab)) {
+  if (!isHttpPage(tab)) {
     showMessageCard({ title: 'Page not supported', message: 'Only http(s) pages can be captured with the API.' });
     return;
   }
@@ -722,7 +726,7 @@ function showFailure(res) {
     case 'no_key':
       return showMessageCard({
         title: 'API key required',
-        message: 'Cloud captures (full page, element, batch) run on the PageOps API — the free tier includes 500 screenshots per month.',
+        message: 'Cloud full page, cloud element and batch captures run on the PageOps API — the free tier includes 500 screenshots per month.',
         actions: [
           { label: 'Get a free API key →', href: PageOps.REGISTER_URL, primary: true },
           { label: 'Open settings', action: 'settings' },
@@ -744,7 +748,10 @@ function showFailure(res) {
       return showMessageCard({
         title: 'Rate limited',
         message: 'PageOps is receiving too many requests. Try again in a moment.',
-        actions: [{ label: 'Try again', action: 'fullpage' }],
+        actions: [
+          { label: 'Try again', action: 'cloud-fullpage' },
+          { label: 'Capture locally', action: 'local-fullpage' },
+        ],
       });
     case 'unsupported_page':
       return showMessageCard({
@@ -777,8 +784,10 @@ function showMessageCard({ title, message, actions = [] }) {
         chrome.tabs.create({ url: action.href });
       } else if (action.action === 'settings') {
         chrome.runtime.openOptionsPage();
-      } else if (action.action === 'fullpage') {
-        captureFullPage();
+      } else if (action.action === 'cloud-fullpage') {
+        captureCloudFullPage();
+      } else if (action.action === 'local-fullpage') {
+        captureLocalFullPage();
       } else if (action.action === 'visible') {
         captureVisibleArea();
       }

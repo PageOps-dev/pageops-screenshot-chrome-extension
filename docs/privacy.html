@@ -66,12 +66,12 @@
 
     <div class="card">
       <ul>
-        <li><strong>Visible-area screenshots never leave your browser.</strong> They are captured by
-            Chrome on your machine and are not uploaded anywhere.</li>
-        <li><strong>Page URLs go to PageOps only when you start a cloud capture</strong> — full page,
-            element, or batch (one job per URL) — together with your API key and the options you
-            selected. Polling one of those jobs sends only its job ID; Test connection sends only your
-            key.</li>
+        <li><strong>Visible-area, full-page and element screenshots never leave your browser.</strong>
+            They are captured and stitched by Chrome on your machine and are not uploaded anywhere.</li>
+        <li><strong>Page URLs go to PageOps only when you start a cloud capture</strong> — cloud full
+            page, cloud element, or batch (one job per URL) — together with your API key and the
+            options you selected. Polling one of those jobs sends only its job ID; Test connection
+            sends only your key.</li>
         <li><strong>No analytics, no telemetry, no ads, no remote code.</strong></li>
       </ul>
     </div>
@@ -83,17 +83,17 @@
       </thead>
       <tbody>
         <tr>
-          <td>Visible-area screenshot (PNG)</td>
+          <td>Local screenshot (PNG) — visible area, full page, element</td>
           <td>Your device only</td>
-          <td>Free capture, preview, download, clipboard copy, poster and watermark export</td>
+          <td>Capture, preview, download, clipboard copy, poster and watermark export</td>
         </tr>
         <tr>
           <td>Page URL and capture options (<code>fullPage</code>, <code>waitUntil</code>,
               <code>delayMs</code>, <code>viewport</code>, <code>device</code>,
               <code>colorScheme</code>, <code>autoScroll</code>, <code>selector</code>)</td>
           <td><code>https://api.page-ops.com</code>, only for the cloud capture you start</td>
-          <td>Runs the screenshot job on the PageOps cloud browser — full page, element or batch
-              (one job per URL)</td>
+          <td>Runs the screenshot job on the PageOps cloud browser — cloud full page, cloud element or
+              batch (one job per URL)</td>
         </tr>
         <tr>
           <td>Job status (<code>GET /screenshots/{jobId}</code>) and connection test
@@ -147,7 +147,7 @@
 
     <h2>What the extension never does</h2>
     <ul>
-      <li>It never uploads visible-area screenshots, history, presets or the activity log.</li>
+      <li>It never uploads local screenshots, history, presets or the activity log.</li>
       <li>It never reads your browser cookies or browsing history; only header/cookie values you
           paste yourself are sent, together with the capture you start.</li>
       <li>It never loads remote code — every script ships inside the extension package.</li>
@@ -160,7 +160,7 @@
       <thead><tr><th>Permission</th><th>Purpose</th></tr></thead>
       <tbody>
         <tr><td><code>activeTab</code></td><td>Capture the current tab or inject the element picker, only after an explicit click</td></tr>
-        <tr><td><code>scripting</code></td><td>Inject the element picker overlay and read the page's device pixel ratio</td></tr>
+        <tr><td><code>scripting</code></td><td>Inject the element picker and the local capture helper (scroll, hide fixed headers, restore the page); read the device pixel ratio</td></tr>
         <tr><td><code>storage</code></td><td>Store the API key, presets and activity log in your Chrome profile</td></tr>
         <tr><td><code>clipboardWrite</code></td><td>Copy PNGs, data URLs and cURL commands</td></tr>
         <tr><td><code>downloads</code></td><td>Save the screenshot files you ask for. Result URLs live on

@@ -7,7 +7,7 @@ This policy covers the PageOps Screenshot Chrome extension. The same text is pub
 
 ## Summary
 
-- Visible-area screenshots are captured **inside your browser** and are **never uploaded**.
+- Visible-area, full-page and element screenshots are captured and stitched **inside your browser** and are **never uploaded**.
 - Page URLs and capture options are sent to PageOps only when **you** start a cloud capture — full
   page, element, or batch (one job per URL). Polling one of those jobs sends only its job ID, and
   **Test connection** sends only your API key.
@@ -17,8 +17,8 @@ This policy covers the PageOps Screenshot Chrome extension. The same text is pub
 
 | Data | Where it goes | Why |
 |---|---|---|
-| Visible-area screenshot (PNG) | Stays on your device | Free capture, preview, download, clipboard, poster/watermark export |
-| Page URL and capture options (`fullPage`, `waitUntil`, `delayMs`, `viewport`, `device`, `colorScheme`, `autoScroll`, `selector`) | `https://api.page-ops.com` — only for the cloud capture you start (full page, element or batch) | Runs the screenshot job on the PageOps cloud browser (one job per URL in a batch) |
+| Local screenshot (PNG) — visible area, full page, element | Stays on your device | Capture, preview, download, clipboard, poster/watermark export |
+| Page URL and capture options (`fullPage`, `waitUntil`, `delayMs`, `viewport`, `device`, `colorScheme`, `autoScroll`, `selector`) | `https://api.page-ops.com` — only for the cloud capture you start (cloud full page, cloud element or batch) | Runs the screenshot job on the PageOps cloud browser (one job per URL in a batch) |
 | Job status (`GET /screenshots/{jobId}`) and connection test (`GET /webhook-endpoints`) | `https://api.page-ops.com` | Polls a job you started until it finishes / verifies the key; carries the job ID and your API key only — never page content or screenshots |
 | Manual headers / cookies, only if you paste them | `https://api.page-ops.com`, only with the capture or batch you start | Capture pages that need a target-site token or session; never written to storage, redacted in the activity log |
 | API key | `chrome.storage.sync` (your Chrome profile) | Authenticates requests to the PageOps API |
@@ -33,7 +33,7 @@ subject to your PageOps account's retention settings (screenshot results are kep
 
 ## What the extension never does
 
-- It never uploads visible-area screenshots, history, presets or the activity log.
+- It never uploads local screenshots, history, presets or the activity log.
 - It never reads your browser cookies or browsing history; only header/cookie values you paste
   yourself are sent, together with the capture you start.
 - It never injects remote code; all scripts ship inside the extension package.
@@ -45,7 +45,7 @@ subject to your PageOps account's retention settings (screenshot results are kep
 | Permission | Purpose |
 |---|---|
 | `activeTab` | Capture the current tab / inject the picker after an explicit click |
-| `scripting` | Inject the element picker overlay and read the page's device pixel ratio |
+| `scripting` | Inject the element picker and the local capture helper (scroll, hide fixed headers, restore the page); read the page's device pixel ratio |
 | `storage` | Save the API key, presets and activity log in your Chrome profile |
 | `clipboardWrite` | Copy PNG / data URL / cURL to the clipboard |
 | `downloads` | Save the screenshot files you ask for. Result URLs live on a signed storage host without CORS headers, so files are passed to Chrome's download manager; the extension never reads your download history |

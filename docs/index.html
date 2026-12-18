@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>PageOps Screenshot — capture any page, ready to post</title>
-  <meta name="description" content="Free local visible-area screenshots plus cloud full-page, element and batch captures. Poster templates, watermark, history and PNG metadata — no telemetry." />
+  <meta name="description" content="Free local screenshots — visible area, full page and elements — plus cloud batch captures. Poster templates, watermark, history and PNG metadata. No telemetry." />
   <style>
     :root {
       --bg: #020617;
@@ -87,9 +87,9 @@
 
     <h1>Capture any page — <span>ready to post</span>.</h1>
     <p class="lead">
-      A Chrome extension for product screenshots: free, fully local visible-area captures with poster
-      templates, watermark and history. Full-page, element and batch captures run on the PageOps API with your
-      key — no build step, no telemetry.
+      A Chrome extension for product screenshots: free visible-area, full-page and element captures —
+      all stitched locally with poster templates, watermark and history. Batch captures and the cloud
+      engine run on the PageOps API with your key — no build step, no telemetry.
     </p>
     <div class="cta">
       <a class="btn primary" href="https://chromewebstore.google.com/detail/pageops-screenshot" target="_blank" rel="noreferrer">Install from Chrome Web Store</a>
@@ -111,12 +111,19 @@
         <p>Text watermark in five positions with adjustable opacity. Copy the capture as a data URL, an <code>&lt;img&gt;</code> tag or a CSS <code>background-image</code>.</p>
       </div>
       <div class="card">
-        <h3>Full page <span class="tag api">API</span></h3>
-        <p>Cloud capture for long pages with <code>waitUntil</code>, <code>delayMs</code>, viewport, device, colour scheme and auto-scroll options. Async job with a live result tab.</p>
+        <h3>Full page &amp; element <span class="tag free">Free · local</span></h3>
+        <p>Scrolls the page, hides fixed headers and stitches one PNG in your browser. Click an element to
+        crop it locally. Nothing is uploaded, and your scroll position is restored afterwards.</p>
       </div>
       <div class="card">
-        <h3>Element capture <span class="tag api">API</span></h3>
-        <p>Click an element on the page; the extension derives a CSS selector and captures just that element on the PageOps cloud browser.</p>
+        <h3>Cloud full page <span class="tag api">API</span></h3>
+        <p>PageOps renders long or nested-scroll pages in the cloud, with <code>waitUntil</code>,
+        <code>delayMs</code>, viewport, device, colour scheme and auto-scroll options.</p>
+      </div>
+      <div class="card">
+        <h3>Cloud element <span class="tag api">API</span></h3>
+        <p>Capture by CSS selector on the PageOps browser — useful for pages behind a login that the local
+        picker cannot reach.</p>
       </div>
       <div class="card">
         <h3>Batch &amp; auth <span class="tag api">API</span></h3>

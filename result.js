@@ -9,6 +9,7 @@ const query = new URLSearchParams(location.search);
 const jobId = query.get('jobId') || '';
 const selector = query.get('selector') || '';
 const targetUrl = query.get('url') || '';
+const localId = query.get('local') || '';
 
 let startedAt = 0;
 let timer = null;
@@ -22,7 +23,73 @@ $('settingsLink').addEventListener('click', (event) => {
   chrome.runtime.openOptionsPage();
 });
 
-init();
+if (localId) initLocal();
+else init();
+async function initLocal() {
+  contextEl.textContent = 'Local capture — stored in your browser';
+  $('footNote').textContent =
+    'This capture stays in your browser. Open the extension popup → Recent captures to apply templates or a watermark.';
+
+  let item = null;
+  try {
+    item = await PageOpsHistory.get(Number(localId));
+  } catch {
+    item = null;
+  }
+  if (!item) {
+    showMessageCard({
+      title: 'Capture not found',
+      message: 'It was removed from local history or browser storage was cleared.',
+    });
+    return;
+  }
+  showLocalResult(item);
+}
+
+function showLocalResult(item) {
+  const source = item.source === 'element' ? 'element' : item.source === 'fullpage' ? 'full page' : 'visible area';
+  const truncated = item.truncated ? ' · truncated at 30,000px' : '';
+  view.innerHTML = `
+    <div class="card">
+      <img class="thumb" src="${item.dataUrl}" alt="Local screenshot" />
+      <div class="meta">${item.width} × ${item.height} · ${PageOps.formatBytes(PageOps.dataUrlBytes(item.dataUrl))} · ${source}${truncated}</div>
+      <div class="meta">${PageOps.escapeHtml(item.url || '')}</div>
+      <div class="btnrow">
+        <button id="downloadLocalResult" class="primary">Download PNG</button>
+        <button id="copyLocalResult">Copy to clipboard</button>
+      </div>
+    </div>`;
+
+  $('downloadLocalResult').addEventListener('click', async (event) => {
+    const btn = event.currentTarget;
+    btn.disabled = true;
+    try {
+      const blob = await (await fetch(item.dataUrl)).blob();
+      const stamped = await PageOps.stampPng(blob, {
+        url: item.url,
+        viewport: item.viewport || { width: item.width, height: item.height },
+        dpr: item.dpr || 1,
+        timestamp: item.ts || Date.now(),
+      });
+      PageOps.saveBlob(stamped, PageOps.fileNameFor(item.url, item.source || 'screenshot'));
+      flash(btn, 'Saved');
+    } catch {
+      flash(btn, 'Failed');
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
+  $('copyLocalResult').addEventListener('click', async (event) => {
+    const btn = event.currentTarget;
+    try {
+      await PageOps.copyPng(item.dataUrl);
+      flash(btn, 'Copied');
+    } catch {
+      flash(btn, 'Copy failed');
+    }
+  });
+}
 
 function init() {
   const parts = [];

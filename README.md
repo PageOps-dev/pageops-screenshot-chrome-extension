@@ -1,7 +1,8 @@
 # PageOps Screenshot (Chrome Extension)
 
 A Manifest V3 extension that makes the **PageOps Screenshot API** discoverable: the visible-area
-capture is free and fully local, while full-page and element captures run on the cloud API with your
+capture is free and fully local, and so are full-page and element captures — they are stitched in your
+browser. Cloud full page, cloud element and batch captures run on the PageOps API with your
 own API key.
 
 - Pure vanilla JS, no build step, no third-party libraries, no telemetry.
@@ -24,13 +25,16 @@ and paste your API key — get one at
 
 ```
 manifest.json      MV3 manifest
-background.js      Service worker: API calls, activity log, element-picker injection
+background.js      Service worker: API calls, local element capture, activity log, picker injection
 api.js             Shared constants/helpers (URLs, error mapping, presets, PNG tEXt, cURL, downloads)
+capturePage.js     Injected helper: scroll steps, hide fixed headers, restore page (used by local capture)
+localCapture.js    Local full-page/element engine: frame capture, stitching, cropping (popup + worker)
+history.js         IndexedDB history shared by popup, worker and result page (last 20 captures)
 render.js          Canvas compositing: poster templates + watermark (vanilla, no deps)
-popup.html/js      Three entry points, capture options + presets, export/watermark, history, status bar
+popup.html/js      Free-local group, Cloud group, options + presets, export/watermark, history, status bar
 batch.html/js      Batch URLs (max 20, concurrency 3, 429 back-off), manual headers/cookies, result downloads
 options.html/js    API key storage (masked), Test connection, activity log, register CTA
-result.html/js     Job polling (60s timeout), result URL, copy/download/open
+result.html/js     Cloud job polling (60s timeout) and local capture viewer, copy/download/open
 icons/             icon16|32|48|128 (pageops.png) and icon-dark16|32|48|128 (pageops.dark.png)
 docs/              Landing page and privacy policy for the Chrome Web Store listing
 PRIVACY.md         Privacy policy (markdown copy of docs/privacy.html)
@@ -43,16 +47,18 @@ LICENSE            MIT
 | Feature | Where it runs | Notes |
 |---|---|---|
 | **Capture Visible Area** | **Local** (`chrome.tabs.captureVisibleTab`) | Opening the toolbar icon captures right away (http(s) pages only); the **Visible** button re-captures. PNG preview + resolution + file size; Download PNG / Copy to clipboard. Nothing is uploaded, no quota consumed. |
-| **Export as poster** | **Local** (Canvas) | Instagram 1080×1350, Story 1080×1920, Facebook ad 1200×628, X card 1200×675, Trust badge 800×800. Optional title/subtitle, accent colour, background style. Long text is truncated, never overflows. |
+| **Export as poster** | **Local** (Canvas) | Instagram 1080×1350, Story 1080×1920, Facebook ad 1200×628, X card 1200×675, Trust badge 800×800. Optional title/subtitle, accent colour, background style, and a **Show PageOps branding line** toggle (on by default, free to turn off). Long text is truncated, never overflows. |
 | **Watermark** | **Local** (Canvas) | Text watermark, 5 positions, adjustable opacity; applied to the plain PNG and to poster exports. |
 | **Copy as code** | **Local** | Copies the screenshot as a data URL, an `<img>` tag, or a CSS `background-image`. |
 | **Download naming** | **Local** | `domain-path-template-timestamp.png`. |
 | **Capture presets** | **Local** (`chrome.storage.sync`) | Up to 5 named sets of capture options (waitUntil, delayMs, viewport, device, colorScheme, autoScroll, fullPage). Loading a preset fills the options form. Presets never store the API key. |
-| **Recent captures** | **Local** (IndexedDB) | Last 20 visible-area captures: thumbnail, resolution, size, relative time. **Load** puts one back into the export panel (re-export with any template/watermark), **PNG** re-downloads it, **Delete** / **Clear all** remove entries. |
+| **Recent captures** | **Local** (IndexedDB) | Last 20 captures (visible area, local full page, local element): thumbnail, resolution, source, size, relative time. **Load** puts one back into the export panel (re-export with any template/watermark), **PNG** re-downloads it, **Delete** / **Clear all** remove entries. |
 | **Activity log** | **Local** (`chrome.storage.local`) | Last 50 `createJob` / `getJob` / `testConnection` calls: HTTP status, duration in ms, job ID, error code. **Copy cURL** builds a runnable command with `$PAGEOPS_API_KEY` instead of your key. |
 | **PNG metadata** | **Local** | Local downloads carry `tEXt` chunks `PageOps.URL`, `PageOps.Viewport`, `PageOps.DPR`, `PageOps.Captured` (ISO timestamp). Written by the extension with its own CRC32 implementation — no dependency, no network. |
-| **Full page** | **Cloud API** `POST /api/v1/screenshots` (`fullPage: true`) | Async job, popup opens a result tab that polls `GET /api/v1/screenshots/{jobId}`. Can take a while on long pages. |
-| **Element** | **Cloud API** (`selector` + `fullPage: false`) | Injects a picker overlay into the page; on click it resolves a CSS selector and starts the job. Result opens in a tab. |
+| **Full page** | **Local** (`tabs.captureVisibleTab` + Canvas) | Injects an in-page helper, hides fixed/sticky elements, warms up lazy loading, then scrolls and stitches frames. Restores scroll position and hidden elements even if the popup is closed (8s watchdog). Pages taller than 30,000px are truncated with a note; nested-scroll pages are routed to Cloud. |
+| **Element** | **Local** | Picker overlay returns a page-coordinate rect; one-frame crop when it fits the viewport, otherwise full-page stitch then crop. Opens the result in a result tab and stores it in local history. |
+| **Cloud full page** | **Cloud API** `POST /api/v1/screenshots` (`fullPage: true`) | Async job, popup opens a result tab that polls `GET /api/v1/screenshots/{jobId}`. Handles nested scroll, login walls and very long pages. |
+| **Cloud element** | **Cloud API** (`selector` + `fullPage: false`) | Injects a picker overlay into the page; on click it resolves a CSS selector and starts the job. Result opens in a tab. |
 | **Batch URLs** | **Cloud API** (opened from the popup) | Up to 20 URLs, 3 jobs in flight, per-URL polling (120s), automatic back-off on HTTP 429 (1s → 2s → 4s → 8s). Each row shows status, job ID, thumbnail, and **Copy URL / Download / Open**. Progress is mirrored to `chrome.storage.session` (URLs, status, job IDs, result URLs only — never headers/cookies), so reopening the page restores the list and resumes polling for jobs that already have an ID. **Download all** saves every completed result with numbered names; **Clear results** drops the saved state. |
 | **Manual headers / cookies** | **Cloud API** request body | Paste headers as a JSON object and cookies as Cookie-header text, a JSON object or the API's `cookies[]` array. `Authorization`, `Host`, `Content-Length` and `Connection` are ignored (the PageOps key is always the auth header). Values live only in the form — never in presets, history or the activity log. |
 | **Options form** (waitUntil, delayMs, viewport, device, colorScheme, autoScroll, fullPage) | **Cloud API** request body | Field names follow the public API docs. |
@@ -62,6 +68,9 @@ LICENSE            MIT
 ### Local capture details
 
 - Resolution shown as `1440 × 900`, size shown from the PNG data URL byte length.
+- Local full page / element run entirely in Chrome: `chrome.tabs.captureVisibleTab` (about two frames
+  per second) driven by `scripting.executeScript` scroll steps, then stitched on a Canvas. Nothing is
+  uploaded; network calls only happen for the entries in the **Cloud · API** group.
 - `chrome://` pages, the Chrome Web Store and PDF viewer cannot be captured by Chrome itself; the
   popup surfaces that as an error message.
 
@@ -72,7 +81,7 @@ LICENSE            MIT
 | `chrome.storage.sync` | `apiKey` | PageOps API key | — |
 | `chrome.storage.sync` | `presets` | `{ name, options }[]` — capture parameters only | 5 |
 | `chrome.storage.local` | `activityLog` | `{ type, method, path, status, ok, code, ms, jobId, ts }[]` | 50 |
-| IndexedDB `pageops-screenshot` → `captures` | `dataUrl, width, height, viewport, dpr, url, title, ts` | 20 newest |
+| IndexedDB `pageops-screenshot` → `captures` | `dataUrl, width, height, viewport, dpr, url, title, source, truncated, ts` | 20 newest |
 | `chrome.storage.session` | `batchState` | Last batch: `url, status, jobId, resultUrl, error, truncated` + timestamp (never headers/cookies) | 20 |
 
 - IndexedDB is trimmed to the newest 20 entries after every capture.
@@ -150,8 +159,8 @@ target page's host, as documented by the API.
 
 | Permission | Why |
 |---|---|
-| `activeTab` | Capture the current tab and inject the element picker only after you click the extension. No broad host access. |
-| `scripting` | Inject the element-picker overlay (`chrome.scripting.executeScript`). |
+| `activeTab` | Capture the current tab, inject the element picker and drive the local full-page scroll only after you click the extension. No broad host access. |
+| `scripting` | Inject the picker overlay and the local capture helper (`capturePage.js`); local full page and element captures call it to scroll, hide fixed headers and restore the page. |
 | `storage` | `chrome.storage.sync` for the API key, `chrome.storage.session` for pending picker options. |
 | `clipboardWrite` | PNG / URL copy buttons. |
 | `downloads` | Save cloud results that live on a signed CDN host (Azure/blob URLs) which returns no CORS headers — a `fetch` would fail, so files are handed to Chrome's download manager instead. No download history is read. |
@@ -173,7 +182,7 @@ target page's host, as documented by the API.
 ## Privacy
 
 - Visible-area screenshots are produced in the browser and never uploaded.
-- Cloud captures — full page, element and batch — send the page URL and options to
+- Cloud captures — cloud full page, cloud element and batch — send the page URL and options to
   `api.page-ops.com` with your key. Job polling sends the job ID; Test connection sends only the key.
 - No analytics, no telemetry, no remote code, no third-party scripts.
 - Local storage: last 20 captures in IndexedDB, last 50 API calls and up to 5 presets in Chrome
