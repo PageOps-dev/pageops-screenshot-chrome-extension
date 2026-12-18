@@ -24,6 +24,7 @@ This policy covers the PageOps Screenshot Chrome extension. The same text is pub
 | API key | `chrome.storage.sync` (your Chrome profile) | Authenticates requests to the PageOps API |
 | Capture history (last 20 PNGs) | IndexedDB in your browser profile | Lets you re-open, re-download and re-export recent captures |
 | Activity log (last 50 API calls) | `chrome.storage.local` in your browser profile | Shows status codes, timings, job IDs and error codes; copyable as cURL |
+| Batch progress (last batch: URLs, status, job IDs, result URLs) | `chrome.storage.session` in your browser profile | Restores the batch list and resumes job polling after you reopen the page; dropped by "Clear results" or when Chrome closes — never contains headers/cookies |
 | Capture presets (up to 5) | `chrome.storage.sync` | Reuse capture options; presets never contain your API key |
 
 Cloud captures are performed by the PageOps API under the

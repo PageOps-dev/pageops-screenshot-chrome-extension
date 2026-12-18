@@ -19,6 +19,8 @@ const els = {
   formMsg: $('formMsg'),
   summary: $('summary'),
   results: $('results'),
+  downloadAll: $('downloadAll'),
+  clearResults: $('clearResults'),
   keyBanner: $('keyBanner'),
 };
 
@@ -27,6 +29,8 @@ const CONCURRENCY = 3;
 const POLL_INTERVAL = 1500;
 const POLL_TIMEOUT = 120000;
 const MAX_RATE_RETRIES = 4;
+// 进度只记 URL/状态/jobId，不写手动 headers/cookies
+const STATE_KEY = 'batchState';
 
 const STATUS_LABELS = {
   queued: 'queued',
@@ -43,6 +47,7 @@ let running = 0;
 let stopped = false;
 let batchActive = false;
 let batchParams = null;
+let persistTimer = null;
 
 init();
 
@@ -53,11 +58,14 @@ async function init() {
   });
   els.startBatch.addEventListener('click', startBatch);
   els.stopBatch.addEventListener('click', stopBatch);
+  els.downloadAll.addEventListener('click', downloadAll);
+  els.clearResults.addEventListener('click', clearResults);
   els.urls.addEventListener('input', updateUrlCount);
   els.results.addEventListener('click', onRowAction);
 
   updateUrlCount();
   await renderKeyBanner();
+  await restoreState();
 }
 
 async function renderKeyBanner() {
@@ -68,6 +76,105 @@ async function renderKeyBanner() {
 function updateUrlCount() {
   const lines = els.urls.value.split(/[\r\n]+/).map((line) => line.trim()).filter(Boolean);
   els.urlCount.textContent = `${lines.length}/${MAX_URLS}`;
+}
+
+// ---------- storage.session：关掉页面后重新打开还能看到上一次批量 ----------
+
+function persistState() {
+  clearTimeout(persistTimer);
+  persistTimer = setTimeout(async () => {
+    try {
+      if (!items.length) {
+        await chrome.storage.session.remove(STATE_KEY);
+        return;
+      }
+      await chrome.storage.session.set({
+        [STATE_KEY]: {
+          items: items.map((item) => ({
+            url: item.url,
+            status: item.status,
+            jobId: item.jobId,
+            resultUrl: item.resultUrl,
+            error: item.error,
+            truncated: item.truncated,
+            // note（429 倒计时等临时提示）不持久化
+          })),
+          savedAt: Date.now(),
+        },
+      });
+    } catch {
+      // session 存储不可用时忽略，不影响当前批次
+    }
+  }, 250);
+}
+
+async function restoreState() {
+  let saved;
+  try {
+    ({ [STATE_KEY]: saved } = await chrome.storage.session.get(STATE_KEY));
+  } catch {
+    return;
+  }
+  if (!saved || !Array.isArray(saved.items) || !saved.items.length) return;
+
+  const known = ['queued', 'creating', 'polling', 'done', 'failed', 'stopped'];
+  items = saved.items
+    .filter((item) => item && typeof item.url === 'string')
+    .map((item) => ({
+      url: item.url,
+      status: known.includes(item.status) ? item.status : 'failed',
+      jobId: typeof item.jobId === 'string' ? item.jobId : '',
+      resultUrl: typeof item.resultUrl === 'string' ? item.resultUrl : '',
+      error: typeof item.error === 'string' ? item.error : '',
+      note: '',
+      truncated: !!item.truncated,
+    }));
+  if (!items.length) return;
+
+  els.urls.value = items.map((item) => item.url).join('\n');
+  updateUrlCount();
+
+  // 有 jobId 的继续轮询（不会新建任务、不消耗额度）；其余标记为中断
+  const resumable = [];
+  items.forEach((item) => {
+    if (item.status === 'polling' && item.jobId) {
+      item.note = 'Resuming…';
+      resumable.push(item);
+    } else if (item.status === 'queued' || item.status === 'creating') {
+      item.status = 'stopped';
+      item.error = 'The page was closed before this job started.';
+    }
+  });
+
+  renderResults();
+  updateSummary();
+
+  if (!resumable.length) return;
+
+  batchActive = true;
+  stopped = false;
+  running = 0;
+  cursor = items.length;
+  els.startBatch.disabled = true;
+  els.stopBatch.disabled = false;
+  setFormMessage('Resuming job polling from the previous session.', 'ok');
+
+  resumable.forEach((item) => {
+    running += 1;
+    renderItem(item);
+    pollJob(item)
+      .catch(() => {
+        item.status = 'failed';
+        item.error = 'Unexpected error while resuming polling.';
+      })
+      .finally(() => {
+        running -= 1;
+        renderItem(item);
+        updateSummary();
+        if (running === 0) finishBatch();
+      });
+  });
+  updateSummary();
 }
 
 function setFormMessage(text, kind) {
@@ -178,6 +285,7 @@ function stopBatch() {
   });
   renderResults();
   updateSummary();
+  persistState();
 }
 
 // 并发调度：最多同时 3 个 URL；每个 URL 串行走 createJob → 轮询
@@ -209,6 +317,7 @@ function finishBatch() {
   els.startBatch.disabled = false;
   els.stopBatch.disabled = true;
   updateSummary();
+  persistState();
 }
 
 async function processItem(item) {
@@ -380,9 +489,11 @@ function rowHtml(item, index) {
 function renderResults() {
   if (!items.length) {
     els.results.innerHTML = '<div class="empty">Paste URLs above, adjust the options, then start the batch.</div>';
+    persistState();
     return;
   }
   els.results.innerHTML = items.map((item, index) => rowHtml(item, index)).join('');
+  persistState();
 }
 
 // 只重绘单行，避免每 1.5s 轮询导致整列表闪烁
@@ -392,18 +503,65 @@ function renderItem(item) {
   const row = els.results.querySelector(`[data-row="${index}"]`);
   if (!row) return;
   row.outerHTML = rowHtml(item, index);
+  persistState();
 }
 
 function updateSummary() {
+  const done = items.filter((item) => item.status === 'done' && item.resultUrl).length;
+  els.downloadAll.disabled = batchActive || done === 0;
+  els.clearResults.disabled = batchActive || items.length === 0;
+
   if (!items.length) {
     els.summary.textContent = 'No batch running.';
     return;
   }
   const count = (status) => items.filter((item) => item.status === status).length;
-  const done = count('done');
   const failed = count('failed') + count('stopped');
-  const pending = items.length - done - failed;
-  els.summary.textContent = `${items.length} URLs · ${done} done · ${failed} failed · ${pending} in progress`;
+  const pending = items.length - count('done') - failed;
+  els.summary.textContent = `${items.length} URLs · ${count('done')} done · ${failed} failed · ${pending} in progress`;
+}
+
+// 一键下载全部已完成结果：逐条 fetch，避免 CORS 失败时连开 20 个标签页
+async function downloadAll() {
+  const done = items.filter((item) => item.status === 'done' && item.resultUrl);
+  if (!done.length) return;
+
+  const label = els.downloadAll.textContent;
+  els.downloadAll.disabled = true;
+  let saved = 0;
+
+  for (let i = 0; i < done.length; i += 1) {
+    els.downloadAll.textContent = `Downloading ${i + 1}/${done.length}…`;
+    const item = done[i];
+    try {
+      const res = await fetch(item.resultUrl, { mode: 'cors' });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const blob = await res.blob();
+      // 同名文件加序号，避免浏览器反复提示覆盖
+      const name = PageOps.fileNameFor(item.url, 'screenshot').replace(/\.png$/, `-${i + 1}.png`);
+      PageOps.saveBlob(blob, name);
+      saved += 1;
+    } catch {
+      // 跨域受限的结果请用行内 Open 单条查看
+    }
+    await sleep(400); // 给 Chrome 连续下载留出间隔
+  }
+
+  els.downloadAll.textContent = `Saved ${saved}/${done.length}`;
+  setTimeout(() => {
+    els.downloadAll.textContent = label;
+    updateSummary();
+  }, 1600);
+}
+
+function clearResults() {
+  if (batchActive) return;
+  items = [];
+  cursor = 0;
+  setFormMessage('');
+  renderResults();
+  updateSummary();
+  persistState(); // items 为空时 persistState 会删除已存的状态
 }
 
 async function onRowAction(event) {

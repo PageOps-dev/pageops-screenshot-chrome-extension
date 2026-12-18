@@ -124,6 +124,12 @@
           <td>Debugging, copyable as a cURL command</td>
         </tr>
         <tr>
+          <td>Batch progress — last batch (URLs, status, job IDs, result URLs)</td>
+          <td><code>chrome.storage.session</code> in your browser profile</td>
+          <td>Restores the batch list and resumes job polling after you reopen the page; dropped by
+              "Clear results" or when Chrome closes — never contains headers/cookies</td>
+        </tr>
+        <tr>
           <td>Capture presets — up to 5</td>
           <td><code>chrome.storage.sync</code> in your Chrome profile</td>
           <td>Reuse capture options; presets never contain the API key</td>

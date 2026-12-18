@@ -53,7 +53,7 @@ LICENSE            MIT
 | **PNG metadata** | **Local** | Local downloads carry `tEXt` chunks `PageOps.URL`, `PageOps.Viewport`, `PageOps.DPR`, `PageOps.Captured` (ISO timestamp). Written by the extension with its own CRC32 implementation — no dependency, no network. |
 | **Full page** | **Cloud API** `POST /api/v1/screenshots` (`fullPage: true`) | Async job, popup opens a result tab that polls `GET /api/v1/screenshots/{jobId}`. Can take a while on long pages. |
 | **Element** | **Cloud API** (`selector` + `fullPage: false`) | Injects a picker overlay into the page; on click it resolves a CSS selector and starts the job. Result opens in a tab. |
-| **Batch URLs** | **Cloud API** (opened from the popup) | Up to 20 URLs, 3 jobs in flight, per-URL polling (120s), automatic back-off on HTTP 429 (1s → 2s → 4s → 8s). Each row shows status, job ID, thumbnail, and **Copy URL / Download / Open**. |
+| **Batch URLs** | **Cloud API** (opened from the popup) | Up to 20 URLs, 3 jobs in flight, per-URL polling (120s), automatic back-off on HTTP 429 (1s → 2s → 4s → 8s). Each row shows status, job ID, thumbnail, and **Copy URL / Download / Open**. Progress is mirrored to `chrome.storage.session` (URLs, status, job IDs, result URLs only — never headers/cookies), so reopening the page restores the list and resumes polling for jobs that already have an ID. **Download all** saves every completed result with numbered names; **Clear results** drops the saved state. |
 | **Manual headers / cookies** | **Cloud API** request body | Paste headers as a JSON object and cookies as Cookie-header text, a JSON object or the API's `cookies[]` array. `Authorization`, `Host`, `Content-Length` and `Connection` are ignored (the PageOps key is always the auth header). Values live only in the form — never in presets, history or the activity log. |
 | **Options form** (waitUntil, delayMs, viewport, device, colorScheme, autoScroll, fullPage) | **Cloud API** request body | Field names follow the public API docs. |
 | **API key settings** | Local storage + `GET /api/v1/webhook-endpoints` (401/200 check) | Key kept in `chrome.storage.sync`. |
@@ -73,8 +73,11 @@ LICENSE            MIT
 | `chrome.storage.sync` | `presets` | `{ name, options }[]` — capture parameters only | 5 |
 | `chrome.storage.local` | `activityLog` | `{ type, method, path, status, ok, code, ms, jobId, ts }[]` | 50 |
 | IndexedDB `pageops-screenshot` → `captures` | `dataUrl, width, height, viewport, dpr, url, title, ts` | 20 newest |
+| `chrome.storage.session` | `batchState` | Last batch: `url, status, jobId, resultUrl, error, truncated` + timestamp (never headers/cookies) | 20 |
 
 - IndexedDB is trimmed to the newest 20 entries after every capture.
+- Batch progress lives in `chrome.storage.session` and is dropped by **Clear results** or when Chrome
+  closes; it never includes manual headers/cookies.
 - The API key is never copied into presets, the activity log or PNG metadata.
 - Manual headers/cookies entered in the popup or the batch page are kept in the form fields only:
   they are never written to storage, and the activity log records them as `[redacted]`.
@@ -172,7 +175,8 @@ target page's host, as documented by the API.
 - Cloud captures — full page, element and batch — send the page URL and options to
   `api.page-ops.com` with your key. Job polling sends the job ID; Test connection sends only the key.
 - No analytics, no telemetry, no remote code, no third-party scripts.
-- Local storage: last 20 captures in IndexedDB, last 50 API calls and up to 5 presets in Chrome storage.
+- Local storage: last 20 captures in IndexedDB, last 50 API calls and up to 5 presets in Chrome
+  storage, and the last batch's progress in session storage.
 - Full policy: [docs/privacy.html](docs/privacy.html) · [PRIVACY.md](PRIVACY.md).
 
 ## Release

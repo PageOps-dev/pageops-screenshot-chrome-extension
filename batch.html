@@ -71,8 +71,10 @@
     .warn-title { color: var(--warn); font-weight: 600; margin-bottom: 4px; }
     .warn-card p { margin: 0; color: var(--muted); font-size: 13px; }
     .warn-card a { color: var(--accent); }
-    .summary { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+    .summary { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 12px; flex-wrap: wrap; }
     .summary h2 { margin: 0; }
+    .summary-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .summary-actions button { font-size: 12px; padding: 5px 10px; border-radius: 6px; }
     .results { display: flex; flex-direction: column; gap: 8px; }
     .empty { color: var(--muted); font-size: 13px; }
     .row {
@@ -189,7 +191,11 @@
     <section class="card">
       <div class="summary">
         <h2>Results</h2>
-        <span id="summary" class="count">No batch running.</span>
+        <div class="summary-actions">
+          <span id="summary" class="count">No batch running.</span>
+          <button id="downloadAll" type="button" disabled>Download all</button>
+          <button id="clearResults" type="button" disabled>Clear results</button>
+        </div>
       </div>
       <div id="results" class="results">
         <div class="empty">Paste URLs above, adjust the options, then start the batch.</div>
