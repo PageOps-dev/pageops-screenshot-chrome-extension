@@ -152,33 +152,61 @@ const PageOpsLocalCapture = (() => {
     await helper(tabId, 'scrollTo', { y: 0 });
     await sleep(FRAME_SETTLE);
 
+    const maxScroll = Math.max(0, Math.round(metrics.scrollHeight || innerHeight) - innerHeight);
     const positions = [];
-    for (let pos = 0; pos < totalCss; pos += innerHeight) positions.push(pos);
+    for (let pos = 0; pos < totalCss; pos += innerHeight) positions.push(Math.min(pos, maxScroll));
     if (!positions.length) positions.push(0);
-    const lastPos = Math.max(0, totalCss - innerHeight);
+    const lastPos = Math.max(0, Math.round(totalCss - innerHeight));
     if (positions[positions.length - 1] !== lastPos) positions.push(lastPos);
+    const targets = [...new Set(positions)].sort((a, b) => a - b);
 
     const frames = [];
-    for (let i = 0; i < positions.length; i += 1) {
+    let prevY = 0;
+
+    for (let i = 0; i < targets.length; i += 1) {
       if (shouldAbort && shouldAbort()) throw abortError();
-      const state = await helper(tabId, 'scrollTo', { y: positions[i] });
+      const requested = targets[i];
+      let state = await helper(tabId, 'scrollTo', { y: requested });
       await sleep(FRAME_SETTLE);
-      const dataUrl = await captureFrame(tabId, windowId);
-      const actualY = state && Number.isFinite(state.scrollY) ? state.scrollY : positions[i];
-      // 页面没有真正滚动（内部滚动容器 / 滚动被锁定）：提示改用云端，而不是产出重复帧
-      if (i > 0 && actualY === frames[frames.length - 1].y && positions[i] !== actualY) {
-        const err = new Error(
-          'The page did not scroll — it may use a nested scroll container. Use Cloud full page instead.'
-        );
-        err.code = 'nested_scroll';
-        throw err;
+      let actualY = state && Number.isFinite(state.scrollY) ? state.scrollY : requested;
+
+      // 平滑滚动 / 滚动劫持：多等一会儿再确认一次，确实不动才判定无法滚动
+      if (i > 0 && Math.abs(actualY - prevY) < 2 && requested > prevY + 40) {
+        await sleep(420);
+        state = await helper(tabId, 'scrollTo', { y: requested });
+        await sleep(FRAME_SETTLE);
+        actualY = state && Number.isFinite(state.scrollY) ? state.scrollY : requested;
+        if (Math.abs(actualY - prevY) < 2) {
+          // 第一屏之后就完全滚不动：内部滚动容器或滚动被锁定
+          if (i === 1 && prevY < 8) {
+            const err = new Error(
+              'The page did not scroll — it may use a nested scroll container or scroll locking. Use Cloud full page instead.'
+            );
+            err.code = 'nested_scroll';
+            throw err;
+          }
+          // 实际高度比测得的短：按已截到的范围结束
+          break;
+        }
       }
+
+      const dataUrl = await captureFrame(tabId, windowId);
       frames.push({ dataUrl, y: actualY });
-      if (onProgress) onProgress(i + 1, positions.length);
-      if (i < positions.length - 1) await sleep(FRAME_GAP);
+      prevY = actualY;
+      if (onProgress) onProgress(i + 1, targets.length);
+      if (i < targets.length - 1) await sleep(FRAME_GAP);
     }
 
-    return { frames, totalCss, truncated, innerHeight };
+    if (!frames.length) {
+      frames.push({ dataUrl: await captureFrame(tabId, windowId), y: 0 });
+    }
+
+    return {
+      frames,
+      totalCss: Math.min(totalCss, prevY + innerHeight),
+      truncated,
+      innerHeight,
+    };
   }
 
   // 按 scrollY 把各帧画到一张长图上，重叠区域只保留一次
@@ -235,13 +263,6 @@ const PageOpsLocalCapture = (() => {
   async function captureFullPage({ tabId, windowId, onProgress, shouldAbort }) {
     await inject(tabId);
     const metrics = await readMetrics(tabId);
-    if (metrics.nestedScroll) {
-      const err = new Error(
-        'This page scrolls inside a nested container, so a local full-page capture would be incomplete. Use Cloud full page instead.'
-      );
-      err.code = 'nested_scroll';
-      throw err;
-    }
 
     const { frames, totalCss, truncated, innerHeight } = await collectFrames({
       tabId,

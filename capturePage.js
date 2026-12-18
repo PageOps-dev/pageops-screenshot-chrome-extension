@@ -11,43 +11,69 @@
     scrollY: 0,
     hidden: [],
     styleEl: null,
+    scrollBehaviors: [],
     watchdog: 0,
   };
 
-  function metrics() {
-    const doc = document.documentElement;
-    const body = document.body;
-    const scrollHeight = Math.max(
-      doc ? doc.scrollHeight : 0,
-      body ? body.scrollHeight : 0,
-      doc ? doc.clientHeight : 0,
-      window.innerHeight
-    );
-    return {
-      scrollHeight,
-      innerHeight: window.innerHeight,
-      innerWidth: window.innerWidth,
-      dpr: window.devicePixelRatio || 1,
-      scrollX: window.scrollX,
-      scrollY: window.scrollY,
-      nestedScroll: detectNestedScroll(),
-    };
+  function isPageRoot(el) {
+    return !el || el === document.documentElement || el === document.body || el === document.scrollingElement;
   }
 
-  // 页面本身不滚动、但内部有大的滚动容器时，逐帧拼接会不完整
-  function detectNestedScroll() {
-    if (document.documentElement.scrollHeight > window.innerHeight + 8) return false;
-    const nodes = document.querySelectorAll('div, main, section, article, [class*="scroll"]');
-    const limit = Math.min(nodes.length, 800);
+  // 找真正的滚动容器：多数站点是文档本身，也有不少后台应用把滚动放在 #app 之类的容器上
+  function findScrollRoot() {
+    const doc = document.documentElement;
+    if (doc && doc.scrollHeight > doc.clientHeight + 8) return doc;
+    const scrolling = document.scrollingElement;
+    if (scrolling && scrolling !== doc && scrolling.scrollHeight > scrolling.clientHeight + 8) return scrolling;
+    if (document.body && document.body.scrollHeight > document.body.clientHeight + 8) {
+      const overflowY = getComputedStyle(document.body).overflowY;
+      if (overflowY === 'auto' || overflowY === 'scroll') return document.body;
+    }
+
+    let best = null;
+    let bestArea = 0;
+    const nodes = document.querySelectorAll('div, main, section, article');
+    const limit = Math.min(nodes.length, 1500);
     for (let i = 0; i < limit; i += 1) {
       const el = nodes[i];
       if (el.scrollHeight <= el.clientHeight + 40) continue;
       const style = getComputedStyle(el);
       if (style.overflowY !== 'auto' && style.overflowY !== 'scroll') continue;
       const rect = el.getBoundingClientRect();
-      if (rect.width > window.innerWidth * 0.6 && rect.height > window.innerHeight * 0.5) return true;
+      if (rect.width < window.innerWidth * 0.5 || rect.height < window.innerHeight * 0.5) continue;
+      const area = rect.width * rect.height;
+      if (area > bestArea) {
+        best = el;
+        bestArea = area;
+      }
     }
-    return false;
+    return best;
+  }
+
+  function metrics() {
+    const root = state.root || findScrollRoot() || document.scrollingElement || document.documentElement;
+    state.root = root;
+    const pageRoot = isPageRoot(root);
+    const doc = document.documentElement;
+    const body = document.body;
+    const viewportHeight = pageRoot ? window.innerHeight : root.clientHeight;
+    const scrollTop = pageRoot ? window.scrollY : root.scrollTop;
+    const scrollLeft = pageRoot ? window.scrollX : root.scrollLeft;
+    const scrollHeight = Math.max(
+      root.scrollHeight || 0,
+      pageRoot && body ? body.scrollHeight : 0,
+      pageRoot ? (doc ? doc.clientHeight : 0) : 0,
+      viewportHeight
+    );
+    return {
+      scrollHeight,
+      innerHeight: viewportHeight,
+      innerWidth: window.innerWidth,
+      dpr: window.devicePixelRatio || 1,
+      scrollX: scrollLeft,
+      scrollY: scrollTop,
+      root: pageRoot ? 'window' : root.tagName.toLowerCase(),
+    };
   }
 
   // 固定头部/吸顶侧栏会在每一帧重复出现，截图期间临时隐藏（保留布局占位）
@@ -72,15 +98,38 @@
       return metrics();
     }
 
-    state.scrollX = window.scrollX;
-    state.scrollY = window.scrollY;
-
     state.styleEl = document.createElement('style');
     state.styleEl.id = '__pageops-capture-style';
     state.styleEl.textContent = 'html{scroll-behavior:auto!important}::-webkit-scrollbar{display:none!important}';
     (document.head || document.documentElement).appendChild(state.styleEl);
 
     state.hidden = hideFloating();
+
+    // 页面若设置了 scroll-behavior: smooth，滚动会带动画，逐帧截图会错位
+    [document.documentElement, document.body].forEach((el) => {
+      if (!el) return;
+      state.scrollBehaviors.push({
+        el,
+        value: el.style.getPropertyValue('scroll-behavior'),
+        priority: el.style.getPropertyPriority('scroll-behavior'),
+      });
+      el.style.setProperty('scroll-behavior', 'auto', 'important');
+    });
+
+    // 记录真实滚动容器的位置，结束后原样还原
+    state.root = findScrollRoot();
+    if (state.root && !isPageRoot(state.root)) {
+      state.scrollBehaviors.push({
+        el: state.root,
+        value: state.root.style.getPropertyValue('scroll-behavior'),
+        priority: state.root.style.getPropertyPriority('scroll-behavior'),
+      });
+      state.root.style.setProperty('scroll-behavior', 'auto', 'important');
+    }
+    const info = metrics();
+    state.scrollX = info.scrollX;
+    state.scrollY = info.scrollY;
+
     state.active = true;
     state.lastPing = Date.now();
     // popup 中断（例如被关闭）时，8 秒无心跳后自行还原页面
@@ -95,12 +144,23 @@
     const y = typeof data === 'number'
       ? data
       : (data && Number.isFinite(data.y) ? data.y : 0);
-    window.scrollTo(0, Math.max(0, Math.round(y)));
+    const root = state.root || document.scrollingElement || document.documentElement;
     state.lastPing = Date.now();
+
+    if (isPageRoot(root)) {
+      window.scrollTo(0, Math.max(0, Math.round(y)));
+      return {
+        scrollY: Math.round(window.scrollY),
+        scrollX: Math.round(window.scrollX),
+        innerHeight: window.innerHeight,
+      };
+    }
+
+    root.scrollTop = Math.max(0, Math.round(y));
     return {
-      scrollY: Math.round(window.scrollY),
-      scrollX: Math.round(window.scrollX),
-      innerHeight: window.innerHeight,
+      scrollY: Math.round(root.scrollTop),
+      scrollX: Math.round(root.scrollLeft),
+      innerHeight: root.clientHeight,
     };
   }
 
@@ -117,11 +177,22 @@
       else el.removeAttribute('style');
     });
     state.hidden = [];
+    state.scrollBehaviors.forEach(({ el, value, priority }) => {
+      if (value) el.style.setProperty('scroll-behavior', value, priority);
+      else el.style.removeProperty('scroll-behavior');
+    });
+    state.scrollBehaviors = [];
     if (state.styleEl) {
       state.styleEl.remove();
       state.styleEl = null;
     }
+    const root = state.root;
+    if (root && !isPageRoot(root)) {
+      root.scrollTop = state.scrollY;
+      root.scrollLeft = state.scrollX;
+    }
     window.scrollTo(state.scrollX, state.scrollY);
+    state.root = null;
     return true;
   }
 

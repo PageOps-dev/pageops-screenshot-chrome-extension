@@ -343,9 +343,20 @@ function elementPicker() {
     if (!el || el.nodeType !== 1) return;
     const selector = selectorFor(el);
     const r = el.getBoundingClientRect();
+    // 元素坐标要换算成页面内容坐标：把各级滚动容器的偏移累加进来
+    let offsetX = 0;
+    let offsetY = 0;
+    let node = el;
+    while (node && node !== document.body && node !== document.documentElement) {
+      offsetX += node.scrollLeft || 0;
+      offsetY += node.scrollTop || 0;
+      node = node.parentElement;
+    }
+    offsetX += window.scrollX;
+    offsetY += window.scrollY;
     const rect = {
-      x: r.left + window.scrollX,
-      y: r.top + window.scrollY,
+      x: r.left + offsetX,
+      y: r.top + offsetY,
       width: r.width,
       height: r.height,
     };
